@@ -34,6 +34,7 @@ from .course import (
     TOOLKIT_REF_KEY,
     advertises_console,
     course_block,
+    enrolment_intro,
 )
 from .faults import ConfigFault, Unusable
 from .gh_contents import get_file_content, put_file
@@ -523,6 +524,19 @@ def course_name_of(course_org: str) -> str:
     if not course_org:
         return ""
     return str(course_block(org_meta(course_org)).get("name") or "")
+
+
+def enrolment_intro_for(semester_org: str) -> str:
+    """`course.enrolment_intro` off this semester's course org's `course.yml`. Never
+    raises: like the course name (`course_name_or`), the paragraph is never worth losing
+    the email over, so a file that cannot be read answers ""."""
+    try:
+        return enrolment_intro(org_meta(course_org_for_semester(semester_org)))
+    except Exception as exc:  # the toolkit's own wording is always a right answer
+        log_err(
+            f"could not read the enrolment email intro ({exc}) - mailing without it"
+        )
+        return ""
 
 
 def student_console_for(course_org: str) -> bool:

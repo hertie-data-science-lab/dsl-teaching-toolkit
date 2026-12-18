@@ -1589,10 +1589,10 @@ def sync_site(course_org: str, semester_org: str) -> int:
         if identity.get("code"):
             config["course_code"] = str(identity["code"])
         # The site's blurb. Declared once in the course org's course.yml and pushed to
-        # every semester site; left as the site repo has it when the course doesn't declare
-        # one. Written as a single line whatever the source shape (see q).
-        if identity.get("description"):
-            config["course_description"] = str(identity["description"])
+        # every semester site. Always written, blank included: the seed's placeholder
+        # paragraph must never reach a live site (the home page drops the section when it
+        # is blank). Written as a single line whatever the source shape (see q).
+        config["course_description"] = str(identity.get("description") or "")
         # The footer's GitHub link (the site's only click-back). This is the SEMESTER site,
         # so it links the semester org - where this year's materials and the students' own
         # repos live - never the course org (faculty-side) or the template's default.

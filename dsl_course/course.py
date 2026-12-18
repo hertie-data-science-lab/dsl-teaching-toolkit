@@ -17,13 +17,14 @@ from . import records
 
 # The course org's one hand-edited file, at the root of its `.github` repo (decision 0039):
 # `course:` (identity, `toolkit_version_ref`, licence), `people:` (course_admins),
-# `defaults:` and `open_course_site:`.
+# `defaults:`, `open_course_site:` and `enrolment_email:`.
 COURSE_CONFIG = "course.yml"
 # Its blocks.
 COURSE_BLOCK = "course"
 PEOPLE_BLOCK = "people"
 DEFAULTS_BLOCK = "defaults"
 OPEN_SITE_BLOCK = "open_course_site"
+ENROLMENT_EMAIL_BLOCK = "enrolment_email"
 # The key that pins an org to one ref of the toolkit (`course.toolkit_version_ref`).
 TOOLKIT_REF_KEY = "toolkit_version_ref"
 
@@ -43,6 +44,15 @@ def advertises_console(meta: dict) -> bool:
     and the console, reading it off `student-status.json`, shows a signed-in student the
     site's link instead of its student screens."""
     return course_block(meta).get("student_console") is True
+
+
+def enrolment_intro(meta: object) -> str:
+    """`course.yml`'s `enrolment_email.intro`: the course's own paragraph after the
+    greeting of every enrolment-code email. "" when absent, blank or not text, which
+    leaves the email as the toolkit words it."""
+    block = meta.get(ENROLMENT_EMAIL_BLOCK) if isinstance(meta, dict) else None
+    intro = block.get("intro") if isinstance(block, dict) else None
+    return intro.strip() if isinstance(intro, str) else ""
 
 
 # The private per-semester config repo: roster, teams, schedule, grades, autograde records.
@@ -576,9 +586,10 @@ def late_rule(
         )
     if not window_days:
         return "not accepted after the deadline"
+    days = f"{window_days} day{'' if window_days == 1 else 's'}"
     if penalty:
-        return f"{penalty} per day, up to {window_days} days"
-    return f"accepted up to {window_days} days late"
+        return f"{penalty} per day, up to {days}"
+    return f"accepted up to {days} late"
 
 
 def _late_phrase(days_late: int, penalty_display: str = "") -> str:

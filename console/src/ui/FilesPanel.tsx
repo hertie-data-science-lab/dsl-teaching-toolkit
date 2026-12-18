@@ -543,8 +543,8 @@ function Panel(p: FilesPanelProps) {
 
   if (!course) {
     return (
-      <details class="panel section panel-fold files-panel" open>
-        {/* The ? inside the summary must not fold the panel. */}
+      <details class="panel section panel-fold files-panel">
+        {/* Folded until opened: the page leads with what is released. The ? inside the summary must not fold the panel. */}
         <summary><h2 id="rbh-h">Release by hand <span onClick={(e) => e.preventDefault()}><Hint label="About Release by hand">{hint}</Hint></span></h2></summary>
         {sched}
         {body}

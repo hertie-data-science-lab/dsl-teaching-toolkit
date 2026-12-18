@@ -50,6 +50,7 @@ from .discovery import (
     SEMESTERS_PATH,
     course_name_or,
     discover_semesters,
+    enrolment_intro_for,
     join_issue_url,
     semester_is_live,
 )
@@ -145,8 +146,12 @@ def code_message(
     join_url: str,
     course_name: str = "",
     replaces: bool = False,
+    intro: str = "",
 ) -> mailer.Message:
     """The enrolment-code email for one student: (to, subject, body).
+
+    `intro` is the course's own paragraph (`course.yml` `enrolment_email.intro`), set
+    after the greeting; "" sends the toolkit's wording alone.
 
     `course_name` names the course in the subject and the opening line - a student
     reading several of these in one week needs to know which one this is, and the inbox
@@ -162,7 +167,8 @@ def code_message(
     )
     body = (
         f"Hello {student.name or 'there'},\n\n"
-        f"To join {course} on GitHub, open a 'Join course' issue here:\n"
+        + (f"{intro}\n\n" if intro else "")
+        + f"To join {course} on GitHub, open a 'Join course' issue here:\n"
         f"  {join_url}\n\n"
         f"and paste this enrolment code when asked:\n\n"
         f"    {student.enrol_code}\n\n"
@@ -294,9 +300,10 @@ def run(semester_org: str) -> Outcome:
     # The codes are already committed by this point: a course file that cannot be read
     # costs the name, never the email.
     course_name = course_name_or(semester_org=semester_org)
+    intro = enrolment_intro_for(semester_org)
     out = _claimed_send(
         semester_org,
-        [code_message(s, join_url, course_name) for s in targets],
+        [code_message(s, join_url, course_name, intro=intro) for s in targets],
         [s.email for s in targets],
         "",
         "nothing emailed, so re-running is safe. Fix the roster write.",
@@ -396,10 +403,14 @@ def resend_unjoined(
         log_ok(f"Done - {json.dumps(counts)}")
         return Outcome.NOTHING_TO_SEND, counts
     course_name = course_name_or(semester_org=semester_org)
+    intro = enrolment_intro_for(semester_org)
     join_url = join_issue_url(semester_org)
     out = _claimed_send(
         semester_org,
-        [code_message(s, join_url, course_name, replaces=True) for s in to_mail],
+        [
+            code_message(s, join_url, course_name, replaces=True, intro=intro)
+            for s in to_mail
+        ],
         [s.email for s in to_mail],
         None,
         "the new codes are in the roster and nothing was emailed; the next roster "

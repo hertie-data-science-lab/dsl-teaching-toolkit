@@ -98,6 +98,15 @@
         "null"
       ]
     },
+    "enrolment_email": {
+      "additionalProperties": false,
+      "properties": {
+        "intro": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
     "open_course_site": {
       "additionalProperties": false,
       "properties": {

@@ -1459,8 +1459,8 @@ def test_course_description_flows_from_course_metadata_into_config(
     monkeypatch, tmp_path
 ):
     # course_description is declared once in the course org's course.yml and pushed to
-    # every semester site. Undeclared, it must not be written at all - the site repo keeps
-    # whatever blurb it has.
+    # every semester site. Undeclared, it is written blank, so the seed's placeholder
+    # never reaches a live site.
     captured = {}
     monkeypatch.setattr(
         site,
@@ -1474,7 +1474,7 @@ def test_course_description_flows_from_course_metadata_into_config(
     monkeypatch.setattr(site, "yaml_file", lambda *a: {}, raising=False)
     fake_config(monkeypatch, site.yaml_file)
     assert site.sync_site("Course-Org", "Semester-f2026") == 0
-    assert "course_description" not in captured["plan"].config
+    assert captured["plan"].config["course_description"] == ""
 
     monkeypatch.setattr(
         site,

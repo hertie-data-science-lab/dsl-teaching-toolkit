@@ -99,6 +99,8 @@ def test_the_late_rule_reads_as_one_sentence_for_every_way_it_can_be_declared():
     # all, which is the strictest of the three and now the one a course has to ask for.
     assert course.late_rule(7, "10%") == "10% per day, up to 7 days"
     assert course.late_rule(7, None) == "accepted up to 7 days late"
+    assert course.late_rule(1, None) == "accepted up to 1 day late"
+    assert course.late_rule(1, "10%") == "10% per day, up to 1 day"
     assert course.late_rule(None, "10%") == "not accepted after the deadline"
     assert course.late_rule(0, None) == "not accepted after the deadline"
     # The sentence a semester reads when nobody has declared anything: the toolkit's own
@@ -149,3 +151,16 @@ def test_every_note_opens_the_same_way_and_says_what_it_is_about():
         # And none of them says what is marked: that is the cutoff sentence's job, and the
         # About line joins the two, so a note that carried it would say it twice.
         assert course.CUTOFF_SENTENCE not in note, shape
+
+
+def test_the_enrolment_intro_is_text_or_nothing():
+    assert course.enrolment_intro({"enrolment_email": {"intro": " Hi.\n"}}) == "Hi."
+    for meta in (
+        {},
+        None,
+        {"enrolment_email": None},
+        {"enrolment_email": "Hi."},
+        {"enrolment_email": {"intro": 3}},
+        {"enrolment_email": {"intro": "  "}},
+    ):
+        assert course.enrolment_intro(meta) == ""
