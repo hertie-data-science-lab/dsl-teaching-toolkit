@@ -25,7 +25,7 @@ import {
   assignmentArgs, autogradeBlock, cohortOrgName, cohortTerms, contentTerms, courseOrgName, courseSlugOf, formatBlock, formatError, materialsArgs,
   IMPORT_UNTICKED_MAIN, IMPORT_UNTICKED_SOLUTION, importFixed, liveSemesters, nextTerm, openAt, termLabel, ordinalInName, parseSource, signature, sourceFixed, stamp, templateRepo, tickedEntries, toggleFormat,
 } from '../src/wizards/model';
-import { allOk, checkOrg, checkTemplate, readSource } from '../src/wizards/verify';
+import { APP_UNSEEN_EMPTY, allOk, checkOrg, checkTemplate, readSource } from '../src/wizards/verify';
 import { saveDraft } from '../src/wizards/drafts';
 import { GitHubError, copyError, copyFiles, type TreeEntry } from '../src/github/client';
 import { OrgSteps } from '../src/wizards/Wizard';
@@ -309,6 +309,21 @@ describe('live checks against GitHub', () => {
     expect(classic.seen.some((x) => x.url.includes('/user/installations'))).toBe(false);
     // A build that names no app has no install step at all.
     expect((await checkOrg(client(base()), org, { kind: 'app', slug: '' })).checks).toHaveLength(2);
+  });
+
+  it('cannot tell, and does not block, on an org with no repository yet: GitHub lists no installation there', async () => {
+    const org = 'hertie-deep-learning-e2345';
+    const gh = (repos: number) => new FakeGitHub()
+      .on('GET', `/orgs/${org}`, { login: org, id: 42, public_repos: repos })
+      .on('GET', `/orgs/${org}/memberships/hertie-dsl-bot`, { state: 'active', role: 'admin' })
+      .on('GET', '/user/installations?per_page=100&page=1', { installations: [] });
+    const fresh = await checkOrg(client(gh(0)), org, { kind: 'app', slug: 'dsl-teaching-toolkit' });
+    expect(fresh.checks[1]).toMatchObject({ ok: null, soft: true, text: APP_UNSEEN_EMPTY });
+    expect(allOk(fresh.checks)).toBe(true);
+    // Once the org has a repository, a missing installation is missing.
+    const used = await checkOrg(client(gh(1)), org, { kind: 'app', slug: 'dsl-teaching-toolkit' });
+    expect(used.checks[1]).toMatchObject({ ok: false, hint: 'Install it; GitHub brings you back here.' });
+    expect(allOk(used.checks)).toBe(false);
   });
 
   it('brings the person back from installing the app to the wizard step they left', () => {

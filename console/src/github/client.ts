@@ -25,6 +25,8 @@ export interface GhOrg {
   id?: number;
   avatar_url?: string;
   description?: string | null;
+  /** On a single-org read. */
+  public_repos?: number;
 }
 
 export interface OrgMembership {

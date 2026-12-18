@@ -67,8 +67,11 @@ scheduler's next quarter-hourly run in any course org, once the maintainers have
 to `orgs.yml` (`dsl_course/invitations.py`; maintainers.md, "The course org registry"). New
 semester lists the semester's org in the course's `semesters.yml` as soon as it exists, which
 is enough: the course's own run accepts the bot's invitation to it. Whether
-the app is installed can only be seen from an App sign-in; with a token the line says so and
-does not hold the step back.
+the app is installed can only be seen from an App sign-in, and only once the org has a
+repository: `GET /user/installations` lists an installation only to someone with access to one
+of its repositories, so on a new, empty org it is missing even right after the install. With a
+token, or on an org with no public repository yet, the line says it cannot tell and does not
+hold the step back.
 
 The install link goes to the App's install page for that org in the same tab, and GitHub
 sends the person back to the App's **Setup URL** with `installation_id` and `setup_action`;
