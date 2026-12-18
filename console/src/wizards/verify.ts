@@ -8,6 +8,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { YamlText } from '../edit/yamlText';
 import { GitHubError, type GitHubClient, type TreeEntry } from '../github/client';
 import { poll } from '../github/poll';
+import { CENTRAL } from '../model/central';
+import { ORGS_PATH, parseOrgs } from '../model/catalogue';
 import { COURSE_HUB_TOPIC, REGISTRY_PATH, parseRegistry, type TokenKind } from '../model/discovery';
 import { APP_SLUG, BOT } from './model';
 import { CONFIG_REPO, COURSE_FILE, COURSE_REPO, JOIN_REPO } from '../model/names';
@@ -35,12 +37,34 @@ export interface OrgCheck {
 /**
  * The three things only a person can do on GitHub: the org exists, the console app is
  * installed on it (left out when the build names no app), and the bot is an active owner.
- * Whether the app is installed can only be told from an App token; any other token gets a
- * line that says so and does not block.
+ * Whether the app is installed can only be told from an App token, and only once the org has
+ * a repository (`checkApp`); otherwise the line says so and does not block.
  */
-/** What the bot line says while its invitation waits: a new course waits for the DSL team, a semester of a registered course only for the next automatic run. */
+/**
+ * What the bot line says while its invitation waits: a new course waits for the DSL team; a
+ * semester first for Continue, which lists it with the course (the bot accepts nothing from an
+ * unlisted org), then for the next automatic run.
+ */
 export const BOT_PENDING_COURSE = 'Invited. The DSL team registers new courses; the bot then joins by itself.';
+export const BOT_UNLISTED_SEMESTER = 'Invited. Press Continue to list the semester with the course: the bot joins only after that.';
 export const BOT_PENDING_SEMESTER = 'Invited. The bot joins within 15 minutes.';
+/** A listed semester of a course its own tier does not register yet: no tick will accept it, so say who must act. */
+export const botUnregisteredSemester = (course: string, ref: string) =>
+  `Invited, but the bot joins only once the DSL team has registered ${course} on the ${ref} tier (orgs.yml${ref === 'release' ? ', then Promote to release' : ''}). Ask them; waiting here will not move it.`;
+
+/**
+ * Whether `courseOrg` is in the toolkit's `orgs.yml` on `ref`, the ref the course's own
+ * workflows check out: only then does its scheduler tick accept the bot's invitation to a
+ * semester it lists (`dsl_course/invitations.accept_pending`). Null when GitHub did not answer.
+ */
+export async function courseRegisteredOn(client: GitHubClient, courseOrg: string, ref: string): Promise<boolean | null> {
+  try {
+    const f = await client.getContents(CENTRAL.owner, CENTRAL.repo, ORGS_PATH, ref);
+    return !!f && parseOrgs(f.text).some((o) => o.toLowerCase() === courseOrg.toLowerCase());
+  } catch {
+    return null;
+  }
+}
 
 export async function checkOrg(client: GitHubClient, org: string, opts: { kind?: TokenKind; slug?: string; pending?: string } = {}): Promise<OrgCheck> {
   const slug = opts.slug ?? APP_SLUG;
@@ -48,25 +72,37 @@ export async function checkOrg(client: GitHubClient, org: string, opts: { kind?:
   const botText = `${BOT} can manage it`;
   let id: number | null = null;
   let exists: boolean | null;
+  let empty = false;
   try {
     const o = await client.getOrg(org);
     exists = o !== null;
     id = o?.id ?? null;
+    empty = o?.public_repos === 0;
   } catch {
     exists = null;
   }
   const first: Check = { text: `The org ${org} exists`, ok: exists, hint: exists === null ? 'GitHub did not answer; checking again.' : undefined };
   const later = 'Checked once the org exists.';
   if (!exists) return { id, checks: [first, ...(slug ? [{ text: appText, ok: false, hint: later }] : []), { text: botText, ok: false, hint: later }] };
-  const [app, bot] = await Promise.all([slug ? checkApp(client, org, appText, opts.kind) : null, checkBot(client, org, botText, opts.pending ?? BOT_PENDING_COURSE)]);
+  const [app, bot] = await Promise.all([slug ? checkApp(client, org, appText, opts.kind, empty) : null, checkBot(client, org, botText, opts.pending ?? BOT_PENDING_COURSE)]);
   return { id, checks: [first, ...(app ? [app] : []), bot] };
 }
 
-async function checkApp(client: GitHubClient, org: string, text: string, kind: TokenKind | undefined): Promise<Check> {
+/** What the app line says on an org with no repository yet, where GitHub cannot show the installation. */
+export const APP_UNSEEN_EMPTY = 'Cannot tell yet: GitHub shows the app to you only once the org has a repository. If you have installed it, carry on.';
+
+/**
+ * `GET /user/installations` lists an installation only to a person with access to one of its
+ * repositories, so on a new org with none it is missing even right after the install. Not
+ * listed on an org with no public repository (the set-up has not made `.github` yet) is
+ * therefore "cannot tell", which does not hold the step back; once the org has a repository
+ * the listing is the answer.
+ */
+async function checkApp(client: GitHubClient, org: string, text: string, kind: TokenKind | undefined, empty: boolean): Promise<Check> {
   if (kind !== 'app') return { text: `Cannot tell from this token; the console app must be installed on ${org}.`, ok: null, soft: true };
   try {
     const on = (await client.listInstallationAccounts()).some((a) => a.login.toLowerCase() === org.toLowerCase());
-    return on ? { text, ok: true } : { text, ok: false, hint: 'Install it; GitHub brings you back here.' };
+    return on ? { text, ok: true } : empty ? { text: APP_UNSEEN_EMPTY, ok: null, soft: true } : { text, ok: false, hint: 'Install it; GitHub brings you back here.' };
   } catch {
     return { text, ok: null, hint: 'GitHub did not answer; checking again.' };
   }
