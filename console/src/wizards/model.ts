@@ -60,16 +60,39 @@ export function nextTerm(term: string): string {
   return k?.season === 's' ? `f${k.year}` : term;
 }
 
+/** The semester before `term`: f2026 -> s2026 -> f2025. */
+export function prevTerm(term: string): string {
+  const k = seasonOf(term);
+  if (k?.season === 's') return `f${k.year - 1}`;
+  return k?.season === 'f' ? `s${k.year}` : term;
+}
+
 /** The semester a course starts next, from the date: Fall from January to July, else next Spring. */
 export function upcomingTerm(now: number): string {
   const d = new Date(now);
   return d.getUTCMonth() <= 6 ? `f${d.getUTCFullYear()}` : `s${d.getUTCFullYear() + 1}`;
 }
 
-/** Terms a new semester can be for: the two after the newest one (or after today), none taken. */
+/**
+ * Terms a new semester can be for, oldest first: the first three not taken, from the one
+ * running now (the one before `upcomingTerm`), so a course registered mid-semester can set
+ * that semester up too.
+ */
 export function cohortTerms(existing: string[], now: number): string[] {
-  const first = existing.length ? nextTerm(existing[0]) : upcomingTerm(now);
-  return [first, nextTerm(first)].filter((t) => !existing.includes(t));
+  const out: string[] = [];
+  for (let t = prevTerm(upcomingTerm(now)); out.length < 3; t = nextTerm(t)) if (!existing.includes(t)) out.push(t);
+  return out;
+}
+
+/** The term New semester starts on: the upcoming one, or the first free one after it. */
+export function defaultCohortTerm(terms: string[], now: number): string {
+  const up = termRank(upcomingTerm(now));
+  return terms.find((t) => termRank(t) >= up) ?? terms[0];
+}
+
+/** The fYYYY / sYYYY term an org name carries, as the engine reads it (`course.semester_of`); null when it has none. */
+export function orgTerm(org: string): string | null {
+  return /[fs]\d{4}/.exec(org.toLowerCase())?.[0] ?? null;
 }
 
 /** Terms a template or materials repo can be for: every semester's, newest first, then the next. */

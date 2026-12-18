@@ -22,10 +22,10 @@ import type { CohortProps, CourseProps } from '../src/screens/types';
 import { assignmentMarking, assignmentWork, newMaterials } from '../src/tiers/wizard';
 import { CENTRAL, bootstrapInputs, runBootstrap } from '../src/wizards/central';
 import {
-  assignmentArgs, autogradeBlock, cohortOrgName, cohortTerms, contentTerms, courseOrgName, courseSlugOf, formatBlock, formatError, materialsArgs,
+  assignmentArgs, autogradeBlock, cohortOrgName, cohortTerms, contentTerms, defaultCohortTerm, orgTerm, prevTerm, courseOrgName, courseSlugOf, formatBlock, formatError, materialsArgs,
   IMPORT_UNTICKED_MAIN, IMPORT_UNTICKED_SOLUTION, importFixed, liveSemesters, nextTerm, openAt, termLabel, ordinalInName, parseSource, signature, sourceFixed, stamp, templateRepo, tickedEntries, toggleFormat,
 } from '../src/wizards/model';
-import { allOk, checkOrg, checkTemplate, readSource } from '../src/wizards/verify';
+import { APP_UNSEEN_EMPTY, allOk, checkOrg, courseRegisteredOn, checkTemplate, readSource } from '../src/wizards/verify';
 import { saveDraft } from '../src/wizards/drafts';
 import { GitHubError, copyError, copyFiles, type TreeEntry } from '../src/github/client';
 import { OrgSteps } from '../src/wizards/Wizard';
@@ -84,8 +84,21 @@ describe('derived names', () => {
     expect(termLabel('s2027')).toBe('Spring 2027');
     expect(newestRepo(['course-materials', 'course-materials-f2025', 'course-materials-s2026', 'course-materials-f2026'])).toBe('course-materials-f2026');
     expect(newestRepo(['course-materials', 'lecture-code'])).toBe('course-materials');
-    expect(cohortTerms(['f2026'], NOW)).toEqual(['s2027', 'f2027']);
-    expect(cohortTerms([], Date.parse('2026-03-01'))).toEqual(['f2026', 's2027']);
+    expect(prevTerm('f2026')).toBe('s2026');
+    expect(prevTerm('s2027')).toBe('f2026');
+    // From the semester running now, the first three free; the upcoming one is the default.
+    expect(cohortTerms(['f2026'], NOW)).toEqual(['s2027', 'f2027', 's2028']);
+    expect(defaultCohortTerm(cohortTerms(['f2026'], NOW), NOW)).toBe('s2027');
+    const nov = Date.parse('2026-11-18T10:00:00Z');
+    expect(cohortTerms([], nov)).toEqual(['f2026', 's2027', 'f2027']);
+    expect(defaultCohortTerm(cohortTerms([], nov), nov)).toBe('s2027');
+    const march = Date.parse('2026-03-01');
+    expect(cohortTerms([], march)).toEqual(['s2026', 'f2026', 's2027']);
+    expect(defaultCohortTerm(cohortTerms([], march), march)).toBe('f2026');
+    // The upcoming one taken: the default moves on to the next free one, never back.
+    expect(defaultCohortTerm(cohortTerms(['s2027'], nov), nov)).toBe('f2027');
+    expect(orgTerm('hertie-deep-learning-F2026')).toBe('f2026');
+    expect(orgTerm('hertie-deep-learning-e1394')).toBeNull();
     expect(contentTerms(['f2026'], NOW)).toEqual(['f2026', 's2027']);
   });
 
@@ -309,6 +322,32 @@ describe('live checks against GitHub', () => {
     expect(classic.seen.some((x) => x.url.includes('/user/installations'))).toBe(false);
     // A build that names no app has no install step at all.
     expect((await checkOrg(client(base()), org, { kind: 'app', slug: '' })).checks).toHaveLength(2);
+  });
+
+  it('cannot tell, and does not block, on an org with no repository yet: GitHub lists no installation there', async () => {
+    const org = 'hertie-deep-learning-e2345';
+    const gh = (repos: number) => new FakeGitHub()
+      .on('GET', `/orgs/${org}`, { login: org, id: 42, public_repos: repos })
+      .on('GET', `/orgs/${org}/memberships/hertie-dsl-bot`, { state: 'active', role: 'admin' })
+      .on('GET', '/user/installations?per_page=100&page=1', { installations: [] });
+    const fresh = await checkOrg(client(gh(0)), org, { kind: 'app', slug: 'dsl-teaching-toolkit' });
+    expect(fresh.checks[1]).toMatchObject({ ok: null, soft: true, text: APP_UNSEEN_EMPTY });
+    expect(allOk(fresh.checks)).toBe(true);
+    // Once the org has a repository, a missing installation is missing.
+    const used = await checkOrg(client(gh(1)), org, { kind: 'app', slug: 'dsl-teaching-toolkit' });
+    expect(used.checks[1]).toMatchObject({ ok: false, hint: 'Install it; GitHub brings you back here.' });
+    expect(allOk(used.checks)).toBe(false);
+  });
+
+  it('tells whether a course is registered on the toolkit ref it runs', async () => {
+    const url = (ref: string) => `/repos/${CENTRAL.owner}/${CENTRAL.repo}/contents/orgs.yml?ref=${ref}`;
+    const gh = new FakeGitHub()
+      .on('GET', url('main'), fileBody('orgs.yml', 'course_orgs:\n  - Hertie-Deep-Learning-E2345\n'))
+      .on('GET', url('release'), fileBody('orgs.yml', 'course_orgs:\n  - hertie-nlp-e1282\n'))
+      .on('GET', url('preview'), () => json({ message: 'Server Error' }, 500));
+    expect(await courseRegisteredOn(client(gh), 'hertie-deep-learning-e2345', 'main')).toBe(true);
+    expect(await courseRegisteredOn(client(gh), 'hertie-deep-learning-e2345', 'release')).toBe(false);
+    expect(await courseRegisteredOn(client(gh), 'hertie-deep-learning-e2345', 'preview')).toBeNull();
   });
 
   it('brings the person back from installing the app to the wizard step they left', () => {

@@ -16,7 +16,7 @@ import { signature } from '../src/wizards/model';
 import { NewCohortScreen } from '../src/screens/NewCohort';
 import { NewCourseScreen } from '../src/screens/NewCourse';
 import { INSTALL_RETURN_MS, rememberInstallReturn, takeInstallReturn } from '../src/wizards/drafts';
-import { POLL_MS } from '../src/wizards/verify';
+import { BOT_PENDING_SEMESTER, BOT_UNLISTED_SEMESTER, POLL_MS, botUnregisteredSemester } from '../src/wizards/verify';
 import { StatusStore } from '../src/model/status';
 import { FakeGitHub, fileBody, json } from './fake';
 
@@ -67,8 +67,9 @@ describe('New semester step 1', () => {
   const course: Course = { org: COURSE, name: 'Deep Learning', code: 'E1234', description: '', write: true, admins: [], cohorts: [{ org: 'hertie-dsl-demo-course-f2026', term: 'f2026', termLabel: 'Fall 2026' }], meta: {} };
   const now = Date.parse('2026-09-30T10:00:00Z');
 
-  async function mountSemester(mine: { state: string; role: string }) {
+  async function mountSemester(mine: { state: string; role: string }, registry = `course_orgs:\n  - ${COURSE}\n`) {
     const gh = new FakeGitHub()
+      .on('GET', '/repos/hertie-data-science-lab/dsl-teaching-toolkit/contents/orgs.yml?ref=release', fileBody('orgs.yml', registry))
       .on('GET', `/orgs/${SEM}`, { login: SEM, id: 7 })
       .on('GET', `/orgs/${SEM}/memberships/hertie-dsl-bot`, { state: 'pending', role: 'admin' })
       .on('GET', `/user/memberships/orgs/${SEM}`, mine)
@@ -91,7 +92,9 @@ describe('New semester step 1', () => {
 
   it('lists the org in the course registry only when its owner presses Continue', async () => {
     const { cont, press, puts } = await mountSemester({ state: 'active', role: 'admin' });
-    expect(root!.textContent).toContain('Invited. The bot joins within 15 minutes.');
+    // Before Continue the bot cannot join: the line says what is pending, not a 15-minute wait.
+    expect(root!.textContent).toContain(BOT_UNLISTED_SEMESTER);
+    expect(root!.textContent).not.toContain(BOT_PENDING_SEMESTER);
     // The org exists: nothing is written by itself, on the first read or on a poll.
     await act(async () => { await vi.advanceTimersByTimeAsync(POLL_MS * 2); });
     expect(puts()).toHaveLength(0);
@@ -103,10 +106,21 @@ describe('New semester step 1', () => {
     expect(decodeBase64(body.content)).toBe(`semesters:\n- hertie-dsl-demo-course-f2026\n- ${SEM}\n`);
     expect(body.message).toBe(`registry: add semester ${SEM}, from the DSL Teaching Console`);
     expect(root!.textContent).toContain('Listed with Deep Learning.');
+    expect(root!.textContent).toContain(BOT_PENDING_SEMESTER);
+    expect(root!.textContent).not.toContain(BOT_UNLISTED_SEMESTER);
     // Listed; now it waits for the bot, and nothing is written again.
     expect(cont().disabled).toBe(true);
     await act(async () => { await vi.advanceTimersByTimeAsync(POLL_MS * 2); });
     expect(puts()).toHaveLength(1);
+  });
+
+  it('says who must act when the course is not registered on the tier it runs yet', async () => {
+    const { press } = await mountSemester({ state: 'active', role: 'admin' }, 'course_orgs:\n  - hertie-nlp-e1282\n');
+    await press();
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(root!.textContent).toContain('Listed with Deep Learning.');
+    expect(root!.textContent).toContain(botUnregisteredSemester('Deep Learning', 'release'));
+    expect(root!.textContent).not.toContain(BOT_PENDING_SEMESTER);
   });
 
   it('writes nothing for an org the person does not own', async () => {
@@ -114,6 +128,41 @@ describe('New semester step 1', () => {
     await press();
     expect(puts()).toHaveLength(0);
     expect(root!.textContent).toContain(`You must be an owner of ${SEM}.`);
+  });
+});
+
+describe('New semester: the term', () => {
+  it('offers the running semester, defaults to the upcoming one, and titles follow a typed org name', async () => {
+    const COURSE = 'hertie-deep-learning-e1394';
+    const course: Course = { org: COURSE, name: 'Deep Learning', code: 'E1394', description: '', write: true, admins: [], cohorts: [], meta: {} };
+    const client = new GitHubClient({ token: () => 't', fetch: new FakeGitHub().fetch });
+    const env = { client, user: { login: 'a-example', id: 1, name: null, email: null, avatar_url: '' }, files: new StaticFiles(), kind: 'classic', ops: { runs: { value: [] } } } as unknown as Env;
+    root = document.createElement('div');
+    document.body.appendChild(root);
+    await act(async () => render(<EnvCtx.Provider value={env}><NewCohortScreen course={course} files={new StaticFiles()} now={Date.parse('2026-11-18T10:00:00Z')} step={1} /></EnvCtx.Provider>, root!));
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    const select = root!.querySelector<HTMLSelectElement>('select')!;
+    const orgInput = () => [...root!.querySelectorAll<HTMLInputElement>('input')].find((i) => i.value.startsWith('hertie-'))!;
+    expect([...select.options].map((o) => o.value)).toEqual(['f2026', 's2027', 'f2027']);
+    expect(select.value).toBe('s2027');
+    expect(orgInput().value).toBe('hertie-deep-learning-s2027');
+    expect(root!.querySelector('h2.h1')!.textContent).toContain('New semester: Spring 2027');
+    // The running semester, by typing its org name: the choice and every title follow it.
+    await act(async () => {
+      const i = orgInput();
+      i.value = 'hertie-deep-learning-f2026';
+      i.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(root!.querySelector('h2.h1')!.textContent).toContain('New semester: Fall 2026');
+    expect(root!.querySelector<HTMLSelectElement>('select')!.value).toBe('f2026');
+    // A term no option offers is taken from the name all the same.
+    await act(async () => {
+      const i = orgInput();
+      i.value = 'hertie-deep-learning-s2026';
+      i.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(root!.querySelector('h2.h1')!.textContent).toContain('New semester: Spring 2026');
+    expect(root!.querySelector<HTMLSelectElement>('select')!.value).toBe('s2026');
   });
 });
 
