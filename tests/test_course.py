@@ -151,3 +151,16 @@ def test_every_note_opens_the_same_way_and_says_what_it_is_about():
         # And none of them says what is marked: that is the cutoff sentence's job, and the
         # About line joins the two, so a note that carried it would say it twice.
         assert course.CUTOFF_SENTENCE not in note, shape
+
+
+def test_the_enrolment_intro_is_text_or_nothing():
+    assert course.enrolment_intro({"enrolment_email": {"intro": " Hi.\n"}}) == "Hi."
+    for meta in (
+        {},
+        None,
+        {"enrolment_email": None},
+        {"enrolment_email": "Hi."},
+        {"enrolment_email": {"intro": 3}},
+        {"enrolment_email": {"intro": "  "}},
+    ):
+        assert course.enrolment_intro(meta) == ""

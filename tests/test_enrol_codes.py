@@ -74,6 +74,51 @@ def test_code_message_names_the_course_and_falls_back_when_unnamed():
     assert subject == "Your course enrolment code"
 
 
+def test_code_message_without_an_intro_is_the_toolkits_wording_alone():
+    s = _student(email="ada@uni.edu", name="Ada", code="dsl-xyz123")
+    _to, _subject, body = enrol_codes.code_message(s, "https://j", "DL")
+    assert body == (
+        "Hello Ada,\n\n"
+        "To join the DL course on GitHub, open a 'Join course' issue here:\n"
+        "  https://j\n\n"
+        "and paste this enrolment code when asked:\n\n"
+        "    dsl-xyz123\n\n"
+        "Whichever GitHub account opens the issue is linked to your Hertie email "
+        "address automatically.\n"
+    )
+
+
+def test_code_message_sets_the_courses_intro_after_the_greeting():
+    s = _student(email="ada@uni.edu", name="Ada", code="dsl-xyz123")
+    _to, _subject, plain = enrol_codes.code_message(s, "https://j", "DL")
+    _to, _subject, body = enrol_codes.code_message(
+        s, "https://j", "DL", intro="Welcome to DL."
+    )
+    assert body == plain.replace("Hello Ada,\n\n", "Hello Ada,\n\nWelcome to DL.\n\n")
+
+
+def test_the_intro_reaches_every_code_a_run_sends(monkeypatch):
+    text = HEADER + "ada@uni.edu,Ada,enrolled,,,dsl-aaa111,\n"
+    _outcome, sent, _ = _run_with(monkeypatch, text, intro="Welcome to DL.")
+    assert "Hello Ada,\n\nWelcome to DL.\n\nTo join" in sent[0][2]
+
+
+def test_an_unreadable_course_file_costs_the_intro_never_the_email(monkeypatch):
+    monkeypatch.setattr(discovery, "course_org_for_semester", lambda org: "Course-Org")
+
+    def boom(org):
+        raise RuntimeError("rate limited")
+
+    monkeypatch.setattr(discovery, "org_meta", boom)
+    assert discovery.enrolment_intro_for("SEMESTER") == ""
+    monkeypatch.setattr(
+        discovery,
+        "org_meta",
+        lambda org: {"enrolment_email": {"intro": "  Welcome to DL.\n"}},
+    )
+    assert discovery.enrolment_intro_for("SEMESTER") == "Welcome to DL."
+
+
 def test_mailer_dry_run_previews_without_config(capsys):
     msgs = [("ada@x.edu", "Subj", "Hello Ada, your code is dsl-abc123")]
     # no transport env needed for a dry-run preview
@@ -367,6 +412,7 @@ def test_the_emails_carry_the_code_the_roster_actually_holds(monkeypatch):
 
     monkeypatch.setattr(gh_contents, "put_file", fake_put_file)
     monkeypatch.setattr(discovery, "course_name_for_semester", lambda org: "Test")
+    monkeypatch.setattr(enrol_codes, "enrolment_intro_for", lambda org: "")
     _transport(monkeypatch, True)
     sent: list[tuple[str, str, str]] = []
     monkeypatch.setattr(
@@ -389,6 +435,7 @@ def test_students_csv_is_never_written_and_its_extra_columns_never_read(monkeypa
     written = _files(monkeypatch, files)
     _transport(monkeypatch, True)
     monkeypatch.setattr(discovery, "course_name_for_semester", lambda org: "Test")
+    monkeypatch.setattr(enrol_codes, "enrolment_intro_for", lambda org: "")
     monkeypatch.setattr(
         enrol_codes.mailer, "send_bulk", lambda m, **k: [x[0] for x in m]
     )
@@ -410,7 +457,9 @@ def _transport(monkeypatch, configured: bool) -> None:
             monkeypatch.delenv(name, raising=False)
 
 
-def _run_with(monkeypatch, roster_text, *, sends=None, writes_ok=True, transport=True):
+def _run_with(
+    monkeypatch, roster_text, *, sends=None, writes_ok=True, transport=True, intro=""
+):
     """Drive `run` against one combined fixture (`roster_files`). Returns (outcome,
     messages sent, roster-file texts written)."""
     _transport(monkeypatch, transport)
@@ -420,6 +469,7 @@ def _run_with(monkeypatch, roster_text, *, sends=None, writes_ok=True, transport
     sent: list[tuple[str, str, str]] = []
     written = _files(monkeypatch, files, writes_ok=writes_ok)
     monkeypatch.setattr(discovery, "course_name_for_semester", lambda org: "Test")
+    monkeypatch.setattr(enrol_codes, "enrolment_intro_for", lambda org: intro)
     monkeypatch.setattr(
         enrol_codes.mailer,
         "send_bulk",
@@ -491,6 +541,7 @@ def test_a_transport_that_raises_gives_the_claim_back_before_it_propagates(monke
     _transport(monkeypatch, True)
     written = _files(monkeypatch, roster_files(text))
     monkeypatch.setattr(discovery, "course_name_for_semester", lambda org: "Test")
+    monkeypatch.setattr(enrol_codes, "enrolment_intro_for", lambda org: "")
     monkeypatch.setattr(
         enrol_codes.mailer,
         "send_bulk",
@@ -517,6 +568,7 @@ def test_a_claim_that_cannot_be_released_names_the_exact_stamp_to_clear(
 
     monkeypatch.setattr(gh_contents, "put_file", fake_put_file)
     monkeypatch.setattr(discovery, "course_name_for_semester", lambda org: "Test")
+    monkeypatch.setattr(enrol_codes, "enrolment_intro_for", lambda org: "")
     monkeypatch.setattr(enrol_codes.mailer, "send_bulk", lambda *a, **k: [])
     assert enrol_codes.run("SEMESTER") is enrol_codes.Outcome.FAILED
     err = capsys.readouterr().err

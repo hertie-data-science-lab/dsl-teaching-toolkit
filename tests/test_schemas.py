@@ -339,6 +339,13 @@ def test_contact_and_licence_are_optional_course_facts():
     assert validate({"course_name": "ML"}, schema) != []
 
 
+def test_the_enrolment_email_intro_is_optional_course_text():
+    schema = schemas.course_schema()
+    assert validate({"enrolment_email": {"intro": "Welcome."}}, schema) == []
+    assert validate({"enrolment_email": {"intro": 3}}, schema) != []
+    assert validate({"enrolment_email": {"outro": "x"}}, schema) != []
+
+
 def test_student_console_is_an_optional_course_flag():
     schema = schemas.course_schema()
     assert validate({"course": {"student_console": True}}, schema) == []

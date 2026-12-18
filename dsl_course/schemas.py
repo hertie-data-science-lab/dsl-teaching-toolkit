@@ -40,6 +40,7 @@ from .course import (
     COURSE_CONFIG,
     DEFAULT_FORMATS,
     DEFAULTS_BLOCK,
+    ENROLMENT_EMAIL_BLOCK,
     FORMATS,
     INSTRUCTOR_ROLES,
     JOIN_COURSE_MARKER,
@@ -833,6 +834,8 @@ def course_schema() -> dict:
         PEOPLE_BLOCK: _obj({"course_admins": {"type": "array", "items": admin}}),
         DEFAULTS_BLOCK: _defaults(DEFAULT_FILE_KEYS),
         OPEN_SITE_BLOCK: site,
+        # The course's own paragraph in every enrolment-code email (`course.enrolment_intro`).
+        ENROLMENT_EMAIL_BLOCK: _obj({"intro": _str()}),
         # Optional setup steps and to-dos set aside (decision 0032): ids, unknown ones ignored.
         "set_aside": {"type": "array", "items": _str()},
     }
