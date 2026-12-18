@@ -140,7 +140,7 @@ describe('Released materials', () => {
     const el = await mount(<SemesterMaterialsScreen {...props()} />);
     const folds = [...el.querySelectorAll<HTMLDetailsElement>(':scope > details.panel-fold')];
     expect(folds.map((d) => d.querySelector('summary h2')!.firstChild!.textContent!.trim())).toEqual(['Released materials this semester', 'Release by hand']);
-    expect(folds.every((d) => d.open)).toBe(true);
+    expect(folds.map((d) => d.open)).toEqual([true, false]);
     expect(folds[0].querySelector('ul.rows > li .materials-tree')).not.toBeNull();
     // From: the course's materials repos, then its other repos (no template), then Add.
     const from = el.querySelector<HTMLSelectElement>('#rbh-from')!;

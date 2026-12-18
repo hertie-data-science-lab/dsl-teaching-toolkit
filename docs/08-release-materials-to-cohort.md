@@ -21,7 +21,7 @@ A `files:` item of a `schedule.yml` entry releases exactly what the ops below do
 In the semester nav, **Materials** opens **Released materials this semester** (each semester
 repo as students have it, every file opening in the viewer), **Released materials that differ
 from their source files** ([below](#released-materials-that-differ-from-their-source-files)) when a released folder differs from the course copy, and
-**Release by hand**:
+**Release by hand** (folded; click its title to open it):
 
 1. **From**: pick a course repo. Its tree is on the left.
 2. Tick files or folders (a click anywhere on a file's row ticks it). Each row's chip says where
