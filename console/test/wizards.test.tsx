@@ -22,7 +22,7 @@ import type { CohortProps, CourseProps } from '../src/screens/types';
 import { assignmentMarking, assignmentWork, newMaterials } from '../src/tiers/wizard';
 import { CENTRAL, bootstrapInputs, runBootstrap } from '../src/wizards/central';
 import {
-  assignmentArgs, autogradeBlock, cohortOrgName, cohortTerms, contentTerms, courseOrgName, courseSlugOf, formatBlock, formatError, materialsArgs,
+  assignmentArgs, autogradeBlock, cohortOrgName, cohortTerms, contentTerms, defaultCohortTerm, orgTerm, prevTerm, courseOrgName, courseSlugOf, formatBlock, formatError, materialsArgs,
   IMPORT_UNTICKED_MAIN, IMPORT_UNTICKED_SOLUTION, importFixed, liveSemesters, nextTerm, openAt, termLabel, ordinalInName, parseSource, signature, sourceFixed, stamp, templateRepo, tickedEntries, toggleFormat,
 } from '../src/wizards/model';
 import { APP_UNSEEN_EMPTY, allOk, checkOrg, courseRegisteredOn, checkTemplate, readSource } from '../src/wizards/verify';
@@ -84,8 +84,21 @@ describe('derived names', () => {
     expect(termLabel('s2027')).toBe('Spring 2027');
     expect(newestRepo(['course-materials', 'course-materials-f2025', 'course-materials-s2026', 'course-materials-f2026'])).toBe('course-materials-f2026');
     expect(newestRepo(['course-materials', 'lecture-code'])).toBe('course-materials');
-    expect(cohortTerms(['f2026'], NOW)).toEqual(['s2027', 'f2027']);
-    expect(cohortTerms([], Date.parse('2026-03-01'))).toEqual(['f2026', 's2027']);
+    expect(prevTerm('f2026')).toBe('s2026');
+    expect(prevTerm('s2027')).toBe('f2026');
+    // From the semester running now, the first three free; the upcoming one is the default.
+    expect(cohortTerms(['f2026'], NOW)).toEqual(['s2027', 'f2027', 's2028']);
+    expect(defaultCohortTerm(cohortTerms(['f2026'], NOW), NOW)).toBe('s2027');
+    const nov = Date.parse('2026-11-18T10:00:00Z');
+    expect(cohortTerms([], nov)).toEqual(['f2026', 's2027', 'f2027']);
+    expect(defaultCohortTerm(cohortTerms([], nov), nov)).toBe('s2027');
+    const march = Date.parse('2026-03-01');
+    expect(cohortTerms([], march)).toEqual(['s2026', 'f2026', 's2027']);
+    expect(defaultCohortTerm(cohortTerms([], march), march)).toBe('f2026');
+    // The upcoming one taken: the default moves on to the next free one, never back.
+    expect(defaultCohortTerm(cohortTerms(['s2027'], nov), nov)).toBe('f2027');
+    expect(orgTerm('hertie-deep-learning-F2026')).toBe('f2026');
+    expect(orgTerm('hertie-deep-learning-e1394')).toBeNull();
     expect(contentTerms(['f2026'], NOW)).toEqual(['f2026', 's2027']);
   });
 

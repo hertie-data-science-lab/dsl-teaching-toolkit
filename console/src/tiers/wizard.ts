@@ -26,7 +26,7 @@ export const COURSE_ORG: Tiers = {
 
 export function cohortOrg(terms: string[]): Tiers {
   return {
-    term: { tier: 'default', label: 'Semester', widget: 'select', defaultLabel: 'default: next semester', reason: 'Used to derive the org name.', options: terms.map((t) => opt(t, termLabel(t))) },
+    term: { tier: 'default', label: 'Semester', widget: 'select', defaultLabel: 'default: the upcoming semester', reason: 'Used to derive the org name. For any other semester, type its org name below.', options: terms.map((t) => opt(t, termLabel(t))) },
     org: orgField('hertie-, the course’s short name, the semester (f2026). One org per semester; students join this org, never the course.'),
   };
 }

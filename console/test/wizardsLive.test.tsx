@@ -131,6 +131,41 @@ describe('New semester step 1', () => {
   });
 });
 
+describe('New semester: the term', () => {
+  it('offers the running semester, defaults to the upcoming one, and titles follow a typed org name', async () => {
+    const COURSE = 'hertie-deep-learning-e1394';
+    const course: Course = { org: COURSE, name: 'Deep Learning', code: 'E1394', description: '', write: true, admins: [], cohorts: [], meta: {} };
+    const client = new GitHubClient({ token: () => 't', fetch: new FakeGitHub().fetch });
+    const env = { client, user: { login: 'a-example', id: 1, name: null, email: null, avatar_url: '' }, files: new StaticFiles(), kind: 'classic', ops: { runs: { value: [] } } } as unknown as Env;
+    root = document.createElement('div');
+    document.body.appendChild(root);
+    await act(async () => render(<EnvCtx.Provider value={env}><NewCohortScreen course={course} files={new StaticFiles()} now={Date.parse('2026-11-18T10:00:00Z')} step={1} /></EnvCtx.Provider>, root!));
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    const select = root!.querySelector<HTMLSelectElement>('select')!;
+    const orgInput = () => [...root!.querySelectorAll<HTMLInputElement>('input')].find((i) => i.value.startsWith('hertie-'))!;
+    expect([...select.options].map((o) => o.value)).toEqual(['f2026', 's2027', 'f2027']);
+    expect(select.value).toBe('s2027');
+    expect(orgInput().value).toBe('hertie-deep-learning-s2027');
+    expect(root!.querySelector('h2.h1')!.textContent).toContain('New semester: Spring 2027');
+    // The running semester, by typing its org name: the choice and every title follow it.
+    await act(async () => {
+      const i = orgInput();
+      i.value = 'hertie-deep-learning-f2026';
+      i.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(root!.querySelector('h2.h1')!.textContent).toContain('New semester: Fall 2026');
+    expect(root!.querySelector<HTMLSelectElement>('select')!.value).toBe('f2026');
+    // A term no option offers is taken from the name all the same.
+    await act(async () => {
+      const i = orgInput();
+      i.value = 'hertie-deep-learning-s2026';
+      i.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(root!.querySelector('h2.h1')!.textContent).toContain('New semester: Spring 2026');
+    expect(root!.querySelector<HTMLSelectElement>('select')!.value).toBe('s2026');
+  });
+});
+
 describe('the remembered install return', () => {
   it('reopens the step within the hour, and forgets it once read or when stale', () => {
     rememberInstallReturn('?course=c#new-semester-1', 1000);

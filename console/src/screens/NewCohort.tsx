@@ -14,7 +14,7 @@ import type { Values } from '../tiers/types';
 import { cohortOrg as cohortOrgTiers } from '../tiers/wizard';
 import { Hint } from '../ui/Hint';
 import { useDraft } from '../wizards/drafts';
-import { cohortOrgName, cohortTerms, openAt, TERM_RE, termLabel } from '../wizards/model';
+import { cohortOrgName, cohortTerms, defaultCohortTerm, openAt, orgTerm, TERM_RE, termLabel } from '../wizards/model';
 import { BOT_PENDING_SEMESTER, BOT_UNLISTED_SEMESTER, allOk, botUnregisteredSemester, courseRegisteredOn, checkCohortSetUp, checkOrg, useLive, usePoll, type Check } from '../wizards/verify';
 import { Checks, OrgSteps, OrgWhy, Rail, StepCard, Verified, WizError } from '../wizards/Wizard';
 import { authorOf } from '../github/client';
@@ -67,9 +67,10 @@ export function NewCohortScreen({ course, files, now, step: asked }: Pick<Course
   const env = useEnv();
   const terms = cohortTerms(course.cohorts.map((c) => c.term), now);
   const [d, set] = useDraft<NkDraft>(`new-semester:${course.org}`, () => ({}));
-  const term = d.term && TERM_RE.test(d.term) ? d.term : terms[0];
+  const term = d.term && TERM_RE.test(d.term) ? d.term : defaultCohortTerm(terms, now);
   const org = d.org ?? cohortOrgName(course.org, course.code, term);
-  const label = termLabel(term);
+  // The engine reads the semester from the org's name, so every title says the org's term.
+  const label = termLabel(orgTerm(org) ?? term);
   const runs = env?.ops.runs.value.length ?? 0;
   // The bot's invitation is accepted by the course's own tick, from the toolkit ref the course
   // runs, and only for a semester listed by a course that ref's orgs.yml registers. Until
@@ -117,10 +118,15 @@ export function NewCohortScreen({ course, files, now, step: asked }: Pick<Course
     body = (
       <>
         <SchemaForm id="nk" schema={null} tiers={tiers} values={vals} onChange={(v) => {
-          const t = String(v.term ?? term);
-          const derived = cohortOrgName(course.org, course.code, t);
-          const edited = v.org !== org ? String(v.org ?? '') : d.org;
-          set({ term: t, org: edited && edited !== derived && t === term ? edited : undefined });
+          if (v.org !== org) {
+            // A typed name carries its own term (any one, not only those offered): the choice follows it.
+            const typed = String(v.org ?? '');
+            const t = orgTerm(typed) ?? term;
+            set({ term: t, org: typed && typed !== cohortOrgName(course.org, course.code, t) ? typed : undefined });
+          } else {
+            const t = String(v.term ?? term);
+            set({ term: t, org: t === term ? d.org : undefined });
+          }
         }} />
         <OrgSteps org={org} check={orgLive.value?.org === org ? orgLive.value : null} busy={orgLive.busy} run={orgLive.run} back={`${q}#new-semester-1`} doc="04-new-cohort-org.md" />
         {listing?.org === org && listing.error ? <WizError>{listing.error}</WizError> : null}
