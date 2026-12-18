@@ -25,7 +25,7 @@ import {
   assignmentArgs, autogradeBlock, cohortOrgName, cohortTerms, contentTerms, courseOrgName, courseSlugOf, formatBlock, formatError, materialsArgs,
   IMPORT_UNTICKED_MAIN, IMPORT_UNTICKED_SOLUTION, importFixed, liveSemesters, nextTerm, openAt, termLabel, ordinalInName, parseSource, signature, sourceFixed, stamp, templateRepo, tickedEntries, toggleFormat,
 } from '../src/wizards/model';
-import { APP_UNSEEN_EMPTY, allOk, checkOrg, checkTemplate, readSource } from '../src/wizards/verify';
+import { APP_UNSEEN_EMPTY, allOk, checkOrg, courseRegisteredOn, checkTemplate, readSource } from '../src/wizards/verify';
 import { saveDraft } from '../src/wizards/drafts';
 import { GitHubError, copyError, copyFiles, type TreeEntry } from '../src/github/client';
 import { OrgSteps } from '../src/wizards/Wizard';
@@ -324,6 +324,17 @@ describe('live checks against GitHub', () => {
     const used = await checkOrg(client(gh(1)), org, { kind: 'app', slug: 'dsl-teaching-toolkit' });
     expect(used.checks[1]).toMatchObject({ ok: false, hint: 'Install it; GitHub brings you back here.' });
     expect(allOk(used.checks)).toBe(false);
+  });
+
+  it('tells whether a course is registered on the toolkit ref it runs', async () => {
+    const url = (ref: string) => `/repos/${CENTRAL.owner}/${CENTRAL.repo}/contents/orgs.yml?ref=${ref}`;
+    const gh = new FakeGitHub()
+      .on('GET', url('main'), fileBody('orgs.yml', 'course_orgs:\n  - Hertie-Deep-Learning-E2345\n'))
+      .on('GET', url('release'), fileBody('orgs.yml', 'course_orgs:\n  - hertie-nlp-e1282\n'))
+      .on('GET', url('preview'), () => json({ message: 'Server Error' }, 500));
+    expect(await courseRegisteredOn(client(gh), 'hertie-deep-learning-e2345', 'main')).toBe(true);
+    expect(await courseRegisteredOn(client(gh), 'hertie-deep-learning-e2345', 'release')).toBe(false);
+    expect(await courseRegisteredOn(client(gh), 'hertie-deep-learning-e2345', 'preview')).toBeNull();
   });
 
   it('brings the person back from installing the app to the wizard step they left', () => {

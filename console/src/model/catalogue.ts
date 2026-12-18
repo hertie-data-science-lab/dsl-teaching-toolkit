@@ -15,7 +15,7 @@ import { DEFAULT_TIMEZONE, ORG_NAME_RE } from './policy';
 import { instant } from './student';
 import { COURSE_REPO, STUDENT_STATUS_PATH } from './names';
 
-const ORGS_PATH = 'orgs.yml';
+export const ORGS_PATH = 'orgs.yml';
 /**
  * The toolkit ref whose `orgs.yml` this console reads: the one it was built from
  * (`VITE_TOOLKIT_REF`, set by the Pages build), so a console built from a branch reads that

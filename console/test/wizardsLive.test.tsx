@@ -16,7 +16,7 @@ import { signature } from '../src/wizards/model';
 import { NewCohortScreen } from '../src/screens/NewCohort';
 import { NewCourseScreen } from '../src/screens/NewCourse';
 import { INSTALL_RETURN_MS, rememberInstallReturn, takeInstallReturn } from '../src/wizards/drafts';
-import { BOT_PENDING_SEMESTER, BOT_UNLISTED_SEMESTER, POLL_MS } from '../src/wizards/verify';
+import { BOT_PENDING_SEMESTER, BOT_UNLISTED_SEMESTER, POLL_MS, botUnregisteredSemester } from '../src/wizards/verify';
 import { StatusStore } from '../src/model/status';
 import { FakeGitHub, fileBody, json } from './fake';
 
@@ -67,8 +67,9 @@ describe('New semester step 1', () => {
   const course: Course = { org: COURSE, name: 'Deep Learning', code: 'E1234', description: '', write: true, admins: [], cohorts: [{ org: 'hertie-dsl-demo-course-f2026', term: 'f2026', termLabel: 'Fall 2026' }], meta: {} };
   const now = Date.parse('2026-09-30T10:00:00Z');
 
-  async function mountSemester(mine: { state: string; role: string }) {
+  async function mountSemester(mine: { state: string; role: string }, registry = `course_orgs:\n  - ${COURSE}\n`) {
     const gh = new FakeGitHub()
+      .on('GET', '/repos/hertie-data-science-lab/dsl-teaching-toolkit/contents/orgs.yml?ref=release', fileBody('orgs.yml', registry))
       .on('GET', `/orgs/${SEM}`, { login: SEM, id: 7 })
       .on('GET', `/orgs/${SEM}/memberships/hertie-dsl-bot`, { state: 'pending', role: 'admin' })
       .on('GET', `/user/memberships/orgs/${SEM}`, mine)
@@ -111,6 +112,15 @@ describe('New semester step 1', () => {
     expect(cont().disabled).toBe(true);
     await act(async () => { await vi.advanceTimersByTimeAsync(POLL_MS * 2); });
     expect(puts()).toHaveLength(1);
+  });
+
+  it('says who must act when the course is not registered on the tier it runs yet', async () => {
+    const { press } = await mountSemester({ state: 'active', role: 'admin' }, 'course_orgs:\n  - hertie-nlp-e1282\n');
+    await press();
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(root!.textContent).toContain('Listed with Deep Learning.');
+    expect(root!.textContent).toContain(botUnregisteredSemester('Deep Learning', 'release'));
+    expect(root!.textContent).not.toContain(BOT_PENDING_SEMESTER);
   });
 
   it('writes nothing for an org the person does not own', async () => {

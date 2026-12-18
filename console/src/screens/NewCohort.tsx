@@ -15,10 +15,10 @@ import { cohortOrg as cohortOrgTiers } from '../tiers/wizard';
 import { Hint } from '../ui/Hint';
 import { useDraft } from '../wizards/drafts';
 import { cohortOrgName, cohortTerms, openAt, TERM_RE, termLabel } from '../wizards/model';
-import { BOT_PENDING_SEMESTER, BOT_UNLISTED_SEMESTER, allOk, checkCohortSetUp, checkOrg, useLive, usePoll, type Check } from '../wizards/verify';
+import { BOT_PENDING_SEMESTER, BOT_UNLISTED_SEMESTER, allOk, botUnregisteredSemester, courseRegisteredOn, checkCohortSetUp, checkOrg, useLive, usePoll, type Check } from '../wizards/verify';
 import { Checks, OrgSteps, OrgWhy, Rail, StepCard, Verified, WizError } from '../wizards/Wizard';
 import { authorOf } from '../github/client';
-import { registerSemester } from '../model/discovery';
+import { courseBlock, registerSemester } from '../model/discovery';
 import type { CourseProps } from './types';
 import { CONFIG_REPO, JOIN_REPO, SEMESTER_FILE } from '../model/names';
 import { YamlText, obj } from '../edit/yamlText';
@@ -71,8 +71,13 @@ export function NewCohortScreen({ course, files, now, step: asked }: Pick<Course
   const org = d.org ?? cohortOrgName(course.org, course.code, term);
   const label = termLabel(term);
   const runs = env?.ops.runs.value.length ?? 0;
-  // Until Continue has listed the org, waiting for the bot is waiting for nothing: say so.
-  const pending = d.listed === org ? BOT_PENDING_SEMESTER : BOT_UNLISTED_SEMESTER;
+  // The bot's invitation is accepted by the course's own tick, from the toolkit ref the course
+  // runs, and only for a semester listed by a course that ref's orgs.yml registers. Until
+  // Continue has listed the org, or while the course is not registered on its ref (a new
+  // course before its Promote), waiting is waiting for nothing: say what is pending instead.
+  const ref = String(courseBlock(course.meta).toolkit_version_ref ?? 'release');
+  const registered = useLive(env && d.listed === org ? () => courseRegisteredOn(env.client, course.org, ref) : null, [course.org, ref]);
+  const pending = d.listed !== org ? BOT_UNLISTED_SEMESTER : registered.value === false ? botUnregisteredSemester(course.name, ref) : BOT_PENDING_SEMESTER;
   const orgLive = useLive(env ? async () => ({ org, ...(await checkOrg(env.client, org, { kind: env.kind, pending })) }) : null, [asked, pending]);
   const setupLive = useLive(env ? async () => ({ org, checks: await checkCohortSetUp(env.client, course.org, org) }) : null, [org, asked, runs]);
   const orgChecks = orgLive.value?.org === org ? orgLive.value.checks : null;

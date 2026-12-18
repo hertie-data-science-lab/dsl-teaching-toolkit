@@ -25,7 +25,7 @@ Live example of every file below: [`example-course/semester-org/`](../example-co
     - Install the console app on the new semester org: https://github.com/apps/dsl-console/installations/new, choose the org, All repositories, Install.
 
 2. **Invite `hertie-dsl-bot` as Owner** (Org → People → Invite → role *Owner*).
-    - List the org in the course org's `.github/semesters.yml` (the console's New semester does this for you when you press Continue on its first step). The bot then joins by itself within 15 minutes; setting the semester up fails until it has.
+    - List the org in the course org's `.github/semesters.yml` (the console's New semester does this for you when you press Continue on its first step). The bot then joins by itself within 15 minutes - for a course the DSL team has only just registered, not before their next Promote to release; setting the semester up fails until it has.
 
 3. **Set the semester up** (op `semester.bootstrap`, course admins only)
     - In the Instructor Console: the new semester's **Set up**.

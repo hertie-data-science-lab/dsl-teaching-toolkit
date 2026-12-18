@@ -728,7 +728,10 @@ A registry that is missing or does not parse raises.
 To add a course: check who asked, add its org, merge. The bot accepts its waiting invitation
 soon after the merge to `main`: the demo course's tick runs on `main` and reads `main`'s
 `orgs.yml`, and there is one bot account, so it accepts for every registered org. Only the
-token seeding by the tier fan-out waits for the next Promote. *Bot Token Canary* keeps one issue in this repo, *Course orgs awaiting
+token seeding by the tier fan-out waits for the next Promote - and so does the bot joining
+the new course's SEMESTER orgs: only the course's own tick accepts those, and it runs on
+`release`, whose `orgs.yml` does not name the course until that Promote. New semester's bot
+line says so instead of promising 15 minutes. *Bot Token Canary* keeps one issue in this repo, *Course orgs awaiting
 registration*, listing every org that has invited the bot or carries the topic without being
 registered; it closes itself when the list is empty.
 

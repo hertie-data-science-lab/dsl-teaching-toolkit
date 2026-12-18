@@ -66,9 +66,11 @@ and invite `hertie-dsl-bot` as an Owner. The bot accepts the invitation itself, 
 scheduler's next quarter-hourly run in any course org, once the maintainers have added the org
 to `orgs.yml` (`dsl_course/invitations.py`; maintainers.md, "The course org registry"). New
 semester lists the semester's org in the course's `semesters.yml` when its owner presses
-Continue on that step (never on a poll), which is enough: the course's own run accepts the
-bot's invitation to it. Until then the bot line says to press Continue, since the bot accepts
-nothing from an unlisted org. Whether
+Continue on that step (never on a poll), and the course's own run accepts the bot's invitation
+to it - but only once the course is in `orgs.yml` on the toolkit ref it runs (`release` unless
+`course.yml` pins another), so a brand-new course's semesters wait for the Promote that carries
+its entry. Until the org is listed the bot line says to press Continue; while the course is not
+registered on its ref (`courseRegisteredOn`) it says the DSL team must act. Whether
 the app is installed can only be seen from an App sign-in, and only once the org has a
 repository: `GET /user/installations` lists an installation only to someone with access to one
 of its repositories, so on a new, empty org it is missing even right after the install. With a

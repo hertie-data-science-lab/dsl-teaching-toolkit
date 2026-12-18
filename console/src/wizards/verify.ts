@@ -8,6 +8,8 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { YamlText } from '../edit/yamlText';
 import { GitHubError, type GitHubClient, type TreeEntry } from '../github/client';
 import { poll } from '../github/poll';
+import { CENTRAL } from '../model/central';
+import { ORGS_PATH, parseOrgs } from '../model/catalogue';
 import { COURSE_HUB_TOPIC, REGISTRY_PATH, parseRegistry, type TokenKind } from '../model/discovery';
 import { APP_SLUG, BOT } from './model';
 import { CONFIG_REPO, COURSE_FILE, COURSE_REPO, JOIN_REPO } from '../model/names';
@@ -46,6 +48,23 @@ export interface OrgCheck {
 export const BOT_PENDING_COURSE = 'Invited. The DSL team registers new courses; the bot then joins by itself.';
 export const BOT_UNLISTED_SEMESTER = 'Invited. Press Continue to list the semester with the course: the bot joins only after that.';
 export const BOT_PENDING_SEMESTER = 'Invited. The bot joins within 15 minutes.';
+/** A listed semester of a course its own tier does not register yet: no tick will accept it, so say who must act. */
+export const botUnregisteredSemester = (course: string, ref: string) =>
+  `Invited, but the bot joins only once the DSL team has registered ${course} on the ${ref} tier (orgs.yml${ref === 'release' ? ', then Promote to release' : ''}). Ask them; waiting here will not move it.`;
+
+/**
+ * Whether `courseOrg` is in the toolkit's `orgs.yml` on `ref`, the ref the course's own
+ * workflows check out: only then does its scheduler tick accept the bot's invitation to a
+ * semester it lists (`dsl_course/invitations.accept_pending`). Null when GitHub did not answer.
+ */
+export async function courseRegisteredOn(client: GitHubClient, courseOrg: string, ref: string): Promise<boolean | null> {
+  try {
+    const f = await client.getContents(CENTRAL.owner, CENTRAL.repo, ORGS_PATH, ref);
+    return !!f && parseOrgs(f.text).some((o) => o.toLowerCase() === courseOrg.toLowerCase());
+  } catch {
+    return null;
+  }
+}
 
 export async function checkOrg(client: GitHubClient, org: string, opts: { kind?: TokenKind; slug?: string; pending?: string } = {}): Promise<OrgCheck> {
   const slug = opts.slug ?? APP_SLUG;
