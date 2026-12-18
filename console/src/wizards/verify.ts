@@ -38,8 +38,13 @@ export interface OrgCheck {
  * Whether the app is installed can only be told from an App token, and only once the org has
  * a repository (`checkApp`); otherwise the line says so and does not block.
  */
-/** What the bot line says while its invitation waits: a new course waits for the DSL team, a semester of a registered course only for the next automatic run. */
+/**
+ * What the bot line says while its invitation waits: a new course waits for the DSL team; a
+ * semester first for Continue, which lists it with the course (the bot accepts nothing from an
+ * unlisted org), then for the next automatic run.
+ */
 export const BOT_PENDING_COURSE = 'Invited. The DSL team registers new courses; the bot then joins by itself.';
+export const BOT_UNLISTED_SEMESTER = 'Invited. Press Continue to list the semester with the course: the bot joins only after that.';
 export const BOT_PENDING_SEMESTER = 'Invited. The bot joins within 15 minutes.';
 
 export async function checkOrg(client: GitHubClient, org: string, opts: { kind?: TokenKind; slug?: string; pending?: string } = {}): Promise<OrgCheck> {

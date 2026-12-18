@@ -16,7 +16,7 @@ import { signature } from '../src/wizards/model';
 import { NewCohortScreen } from '../src/screens/NewCohort';
 import { NewCourseScreen } from '../src/screens/NewCourse';
 import { INSTALL_RETURN_MS, rememberInstallReturn, takeInstallReturn } from '../src/wizards/drafts';
-import { POLL_MS } from '../src/wizards/verify';
+import { BOT_PENDING_SEMESTER, BOT_UNLISTED_SEMESTER, POLL_MS } from '../src/wizards/verify';
 import { StatusStore } from '../src/model/status';
 import { FakeGitHub, fileBody, json } from './fake';
 
@@ -91,7 +91,9 @@ describe('New semester step 1', () => {
 
   it('lists the org in the course registry only when its owner presses Continue', async () => {
     const { cont, press, puts } = await mountSemester({ state: 'active', role: 'admin' });
-    expect(root!.textContent).toContain('Invited. The bot joins within 15 minutes.');
+    // Before Continue the bot cannot join: the line says what is pending, not a 15-minute wait.
+    expect(root!.textContent).toContain(BOT_UNLISTED_SEMESTER);
+    expect(root!.textContent).not.toContain(BOT_PENDING_SEMESTER);
     // The org exists: nothing is written by itself, on the first read or on a poll.
     await act(async () => { await vi.advanceTimersByTimeAsync(POLL_MS * 2); });
     expect(puts()).toHaveLength(0);
@@ -103,6 +105,8 @@ describe('New semester step 1', () => {
     expect(decodeBase64(body.content)).toBe(`semesters:\n- hertie-dsl-demo-course-f2026\n- ${SEM}\n`);
     expect(body.message).toBe(`registry: add semester ${SEM}, from the DSL Teaching Console`);
     expect(root!.textContent).toContain('Listed with Deep Learning.');
+    expect(root!.textContent).toContain(BOT_PENDING_SEMESTER);
+    expect(root!.textContent).not.toContain(BOT_UNLISTED_SEMESTER);
     // Listed; now it waits for the bot, and nothing is written again.
     expect(cont().disabled).toBe(true);
     await act(async () => { await vi.advanceTimersByTimeAsync(POLL_MS * 2); });

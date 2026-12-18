@@ -15,7 +15,7 @@ import { cohortOrg as cohortOrgTiers } from '../tiers/wizard';
 import { Hint } from '../ui/Hint';
 import { useDraft } from '../wizards/drafts';
 import { cohortOrgName, cohortTerms, openAt, TERM_RE, termLabel } from '../wizards/model';
-import { BOT_PENDING_SEMESTER, allOk, checkCohortSetUp, checkOrg, useLive, usePoll, type Check } from '../wizards/verify';
+import { BOT_PENDING_SEMESTER, BOT_UNLISTED_SEMESTER, allOk, checkCohortSetUp, checkOrg, useLive, usePoll, type Check } from '../wizards/verify';
 import { Checks, OrgSteps, OrgWhy, Rail, StepCard, Verified, WizError } from '../wizards/Wizard';
 import { authorOf } from '../github/client';
 import { registerSemester } from '../model/discovery';
@@ -71,7 +71,9 @@ export function NewCohortScreen({ course, files, now, step: asked }: Pick<Course
   const org = d.org ?? cohortOrgName(course.org, course.code, term);
   const label = termLabel(term);
   const runs = env?.ops.runs.value.length ?? 0;
-  const orgLive = useLive(env ? async () => ({ org, ...(await checkOrg(env.client, org, { kind: env.kind, pending: BOT_PENDING_SEMESTER })) }) : null, [asked]);
+  // Until Continue has listed the org, waiting for the bot is waiting for nothing: say so.
+  const pending = d.listed === org ? BOT_PENDING_SEMESTER : BOT_UNLISTED_SEMESTER;
+  const orgLive = useLive(env ? async () => ({ org, ...(await checkOrg(env.client, org, { kind: env.kind, pending })) }) : null, [asked, pending]);
   const setupLive = useLive(env ? async () => ({ org, checks: await checkCohortSetUp(env.client, course.org, org) }) : null, [org, asked, runs]);
   const orgChecks = orgLive.value?.org === org ? orgLive.value.checks : null;
   const setUp = setupLive.value?.org === org ? setupLive.value.checks : null;

@@ -719,8 +719,8 @@ token (`invitations.BOT`), never a maintainer's break-glass one. The topic searc
 the inventory's semester listing and the awaiting-registration report, both best effort.
 Semester orgs are not listed; each course's `semesters.yml` registers its own, and a
 registered course's admins vouch for them. The New semester wizard lists the new org there
-(a plain entry, the registry's only shape) as soon as the org exists, so the course's own
-scheduler pass accepts the bot's invitation to it. Until Bootstrap semester has run - it finds
+(a plain entry, the registry's only shape) when the org's owner presses Continue on its first
+step, so the course's own scheduler pass accepts the bot's invitation to it. Until Bootstrap semester has run - it finds
 the entry and carries on - the org has no `semester-config` and no `dsl-semester` topic, and
 every sweep skips it as being set up (`discovery.being_set_up`) rather than failing on it.
 A registry that is missing or does not parse raises.
