@@ -99,6 +99,8 @@ def test_the_late_rule_reads_as_one_sentence_for_every_way_it_can_be_declared():
     # all, which is the strictest of the three and now the one a course has to ask for.
     assert course.late_rule(7, "10%") == "10% per day, up to 7 days"
     assert course.late_rule(7, None) == "accepted up to 7 days late"
+    assert course.late_rule(1, None) == "accepted up to 1 day late"
+    assert course.late_rule(1, "10%") == "10% per day, up to 1 day"
     assert course.late_rule(None, "10%") == "not accepted after the deadline"
     assert course.late_rule(0, None) == "not accepted after the deadline"
     # The sentence a semester reads when nobody has declared anything: the toolkit's own

@@ -576,9 +576,10 @@ def late_rule(
         )
     if not window_days:
         return "not accepted after the deadline"
+    days = f"{window_days} day{'' if window_days == 1 else 's'}"
     if penalty:
-        return f"{penalty} per day, up to {window_days} days"
-    return f"accepted up to {window_days} days late"
+        return f"{penalty} per day, up to {days}"
+    return f"accepted up to {days} late"
 
 
 def _late_phrase(days_late: int, penalty_display: str = "") -> str:
