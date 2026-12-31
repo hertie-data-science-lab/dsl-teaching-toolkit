@@ -11,7 +11,7 @@ import type { Auth } from './types';
 export class ConsoleAuth implements Auth {
   /** Why the last GitHub sign-in did not finish, for the sign-in screen; null when nothing to say. */
   notice: string | null = null;
-  /** Called when a GitHub App session ends by itself (its refresh token was refused). */
+  /** Called when a GitHub App session ends by itself (its refresh on the timer was refused). */
   onLost: (() => void) | null = null;
   /** Called each time a saved sign-in's check at reload got no answer (it is kept and tried again). */
   onRetry: (() => void) | null = null;
@@ -43,6 +43,11 @@ export class ConsoleAuth implements Auth {
 
   token(): string | null {
     return this.active?.token() ?? null;
+  }
+
+  /** Get a new token after GitHub answered 401; false when there is none to be had (a pasted token cannot be renewed). */
+  renew(): Promise<boolean> {
+    return this.app && this.active === this.app ? this.app.renew() : Promise.resolve(false);
   }
 
   user(): GhUser | null {

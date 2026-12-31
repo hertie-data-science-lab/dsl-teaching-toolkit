@@ -66,7 +66,7 @@ export interface AppDeps {
 
 export function createDeps(): AppDeps {
   const auth = createAuth();
-  const client = new GitHubClient({ token: () => auth.token() });
+  const client = new GitHubClient({ token: () => auth.token(), renew: () => auth.renew() });
   return { auth, client };
 }
 

@@ -32,7 +32,8 @@ ends any run the console is following and forgets this session's runs and previe
 - **Sign in with GitHub** (`AppAuth`, decisions 0002 and 0011): the default where an
   institution runs the relay. The web flow goes to GitHub with a `state` and a PKCE
   challenge, comes back to the console's own URL, and the relay (`relay/`) exchanges the code;
-  the console refreshes the 8-hour token five minutes before it runs out. Shown only when the
+  the console refreshes the 8-hour token five minutes before it runs out, or on the first 401
+  if that was missed; a request it cannot recover says to sign in again. Shown only when the
   build sets both `VITE_GH_APP_CLIENT_ID` and `VITE_AUTH_RELAY_URL`; the App's callback URL
   must be the console's URL (for Hertie
   `https://hertie-data-science-lab.github.io/dsl-teaching-toolkit/`), the App must be

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ConflictError, GitHubClient, authorOf, decodeBase64, fromBase64 } from '../src/github/client';
+import { ConflictError, EXPIRED, GitHubClient, authorOf, decodeBase64, fromBase64 } from '../src/github/client';
 import { photoError } from '../src/tiers/people';
 import { FakeGitHub, fileBody, json } from './fake';
 
@@ -104,6 +104,59 @@ describe('GitHubClient', () => {
     await c.getUser();
     expect(c.rateLimit).toEqual({ limit: 5000, remaining: 4990, reset: 1790000000 });
     expect(seen).toEqual(c.rateLimit);
+  });
+
+  /** GitHub accepting only `good`, and a client whose token `renew` may replace. */
+  const expiring = (good: string, renew: (set: (t: string) => void) => boolean) => {
+    const gh = new FakeGitHub().on('PUT', /contents\/a\.yml$/, (req) =>
+      req.headers.Authorization === `Bearer ${good}` ? { body: { content: { sha: 'n' }, commit: { sha: 'c' } } } : json({ message: 'Bad credentials' }, 401),
+    );
+    let token = 'old';
+    let renews = 0;
+    const c = new GitHubClient({ token: () => token, fetch: gh.fetch, renew: async () => (renews++, renew((t) => (token = t))) });
+    const save = () => c.putContents({ owner: 'o', repo: 'r', path: 'a.yml', text: 'x', sha: 's', message: 'm', author: { name: 'a', email: 'a@x' } });
+    return { gh, save, renews: () => renews };
+  };
+
+  it('renews an expired token and sends the same request again', async () => {
+    const { gh, save, renews } = expiring('new', (set) => (set('new'), true));
+    expect(await save()).toEqual({ sha: 'n', commit: 'c' });
+    expect(renews()).toBe(1);
+    expect(gh.seen.map((r) => r.headers.Authorization)).toEqual(['Bearer old', 'Bearer new']);
+    expect(gh.seen[1].body).toEqual(gh.seen[0].body);
+  });
+
+  it('says the sign-in has expired when the token cannot be renewed', async () => {
+    const { gh, save, renews } = expiring('new', () => false);
+    await expect(save()).rejects.toMatchObject({ name: 'GitHubError', status: 401, message: EXPIRED });
+    expect([renews(), gh.seen.length]).toEqual([1, 1]);
+  });
+
+  it('gives up after one more try when the new token is refused too', async () => {
+    const { gh, save, renews } = expiring('never', (set) => (set('new'), true));
+    await expect(save()).rejects.toThrow(EXPIRED);
+    expect([renews(), gh.seen.length]).toEqual([1, 2]);
+  });
+
+  it('uses a token replaced while the request was on its way, without renewing again', async () => {
+    let token = 'old';
+    let renews = 0;
+    const gh = new FakeGitHub().on('GET', '/user', (req) => {
+      if (req.headers.Authorization === 'Bearer new') return json({ login: 'a' });
+      token = 'new';
+      return json({ message: 'Bad credentials' }, 401);
+    });
+    const c = new GitHubClient({ token: () => token, fetch: gh.fetch, renew: async () => (renews++, true) });
+    expect((await c.getUser()).login).toBe('a');
+    expect([renews, gh.seen.length]).toEqual([0, 2]);
+  });
+
+  it("keeps GitHub's own words for a 401 without a token", async () => {
+    let renews = 0;
+    const gh = new FakeGitHub().on('GET', '/user', () => json({ message: 'Requires authentication' }, 401));
+    const c = new GitHubClient({ token: () => null, fetch: gh.fetch, renew: async () => (renews++, true) });
+    await expect(c.getUser()).rejects.toThrow('Requires authentication');
+    expect([renews, gh.seen.length]).toEqual([0, 1]);
   });
 
   it('dispatches with return_run_details and returns the run', async () => {
