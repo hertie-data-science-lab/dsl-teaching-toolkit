@@ -25,11 +25,8 @@ export interface MarkedAssignment {
   external: boolean;
 }
 
-/** An assignment's column names. One without questions has its score as typed instead, since `<slug>` is the final grade. */
-const columnsOf = (a: MarkedAssignment): string[] => {
-  const qs = Object.keys(a.questions ?? {});
-  return [a.slug, `${a.slug}:returned`, ...(qs.length ? qs : ['score']).map((q) => `${a.slug}:${q}`), `${a.slug}:days_late`, `${a.slug}:penalty`];
-};
+/** An assignment's column names: `<slug>` is the final grade, `score` what it is worked out from. */
+const columnsOf = (slug: string, questions: string[]): string[] => [slug, ...['returned', 'score', ...questions, 'days_late', 'penalty'].map((c) => `${slug}:${c}`)];
 
 /** One student's cells for one assignment: the unit they are in, their own final grade. */
 function cellsOf(a: MarkedAssignment, handle: string): Record<string, string> {
@@ -41,11 +38,11 @@ function cellsOf(a: MarkedAssignment, handle: string): Record<string, string> {
     group: a.sheet!.group, team: u.key, score: u.score, questions: a.questions, max: null, rate: a.rate, daysLate: days, latePenalty: u.latePenalty,
     adjustment: pr.adjustment, feedback: null, teamFeedback: null, questionFeedback: {},
   });
-  const qs = Object.keys(a.questions ?? {});
   return {
     [a.slug]: m.final,
     [`${a.slug}:returned`]: noMark(u.score) ? '' : hasNews(a.blocks[u.key], u.key, a.told, a.rate, days, u.latePenalty) ? 'no' : 'yes',
-    ...(qs.length ? Object.fromEntries(qs.map((q) => [`${a.slug}:${q}`, str(m.score[q])])) : { [`${a.slug}:score`]: str(m.score['']) }),
+    [`${a.slug}:score`]: str(m.score['']) || m.total, // one score as typed (a word too), else the questions added up
+    ...Object.fromEntries(Object.keys(a.questions ?? {}).map((q) => [`${a.slug}:${q}`, str(m.score[q])])),
     [`${a.slug}:days_late`]: str(m.daysLate),
     [`${a.slug}:penalty`]: m.penalty,
   };
@@ -59,7 +56,7 @@ function cellsOf(a: MarkedAssignment, handle: string): Record<string, string> {
 export function marksTable(students: RosterRow[], assignments: MarkedAssignment[]): Table {
   const rows = students.filter((s) => !isAuditor(s)).map((s) => ({ s, key: fold(s.email) })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   return {
-    header: [...IDENTITY, ...assignments.flatMap(columnsOf)],
+    header: [...IDENTITY, ...assignments.flatMap((a) => columnsOf(a.slug, Object.keys(a.questions ?? {})))],
     rows: rows.map(({ s }) => ({ [EMAIL_COLUMN]: s.email, name: s.name, github_handle: s.handle, ...Object.assign({}, ...assignments.map((a) => cellsOf(a, s.handle))) })),
   };
 }
@@ -80,7 +77,7 @@ export interface ImportPlan {
   keyColumn: string;
   matched: number;
   unmatched: { key: string; why: string }[];
-  /** Columns that are neither a mark of this assignment nor who the student is. */
+  /** Columns that are neither this assignment's (a download's own included) nor who the student is. */
   ignored: string[];
   /** Cells that hold no number where points are needed: left out. */
   invalid: { key: string; column: string; value: string }[];
@@ -121,9 +118,10 @@ export function planImport(table: Table, t: ImportTarget): ImportPlan {
     .map((q) => ({ q, column: (q === null ? [`${t.slug}:score`, 'score', t.slug] : [`${t.slug}:${q}`, q]).find((n) => header.includes(n)) }))
     .filter((c): c is { q: string | null; column: string } => c.column !== undefined);
   const used = cols.map((c) => c.column);
+  const known = [keyColumn, ...used, ...columnsOf(t.slug, [])];
   const plan: ImportPlan = {
     error: '', keyColumn, matched: 0, unmatched: [], invalid: [], filled: 0, changed: 0, edits: [],
-    ignored: header.filter((h) => h && h !== keyColumn && !used.includes(h) && ![...IDENTITY, 'email'].includes(h.toLowerCase())),
+    ignored: header.filter((h) => h && !known.includes(h) && ![...IDENTITY, 'email'].includes(h.toLowerCase())),
   };
   const twice = [keyColumn, ...used].find((h) => header.filter((x) => x === h).length > 1);
   if (!cols.length)

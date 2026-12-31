@@ -123,7 +123,8 @@ the sheets hold them now, returned or not. It has a row per enrolled student (`h
 | --- | --- |
 | `<slug>` | the final grade, as Student view shows it |
 | `<slug>:returned` | `yes` when the student was last told exactly this, `no` when Return marks would tell them something new, blank when unmarked |
-| `<slug>:<question>`, or `<slug>:score` without questions | the points as typed; on a team assignment, the team's |
+| `<slug>:score` | the score before any penalty or adjustment: as typed, or the questions added up; on a team assignment, the team's |
+| `<slug>:<question>` | the points for each declared question |
 | `<slug>:days_late`, `<slug>:penalty` | how late, and what it cost |
 
 **Import marks**, above an individual assignment's grid, fills the grid from a CSV (separated by
@@ -133,7 +134,7 @@ commas). It saves nothing: check the grid, then **Save marks**.
   an email or a handle. The part before the @ (a matriculation number, say) is enough when one enrolled
   student has it.
 - Columns are the declared question names (`Q1` or `<slug>:Q1`); without questions, `score`, or
-  `<slug>` holding the score before any penalty. Declare questions first with **Set points per question**.
+  `<slug>` holding the score before any penalty (a download's `<slug>:score` is used first). Declare questions first with **Set points per question**.
 - Before anything is filled in, it lists the rows, columns and cells it leaves out and counts the
   marks it would change. A blank cell never clears a mark.
 

@@ -53,10 +53,10 @@ describe('the semester’s marks as a table', () => {
 
   it('gives an assignment with questions its final grade, points per question and lateness', () => {
     const t = marksTable(roster(), [marked('a1', SOLO, { questions: Q })]);
-    expect(t.header.slice(3)).toEqual(['a1', 'a1:returned', 'a1:Q1', 'a1:Q2', 'a1:days_late', 'a1:penalty']);
-    expect(t.rows[0]).toMatchObject({ a1: '9', 'a1:returned': 'no', 'a1:Q1': '8', 'a1:Q2': '2', 'a1:days_late': '2', 'a1:penalty': '−20%' });
+    expect(t.header.slice(3)).toEqual(['a1', 'a1:returned', 'a1:score', 'a1:Q1', 'a1:Q2', 'a1:days_late', 'a1:penalty']);
+    expect(t.rows[0]).toMatchObject({ a1: '9', 'a1:returned': 'no', 'a1:score': '10', 'a1:Q1': '8', 'a1:Q2': '2', 'a1:days_late': '2', 'a1:penalty': '−20%' });
     expect(t.rows[1]).toMatchObject({ a1: '5', 'a1:Q1': '5', 'a1:Q2': '' });
-    expect(writeTable(t).split('\n')[3]).toBe('zoe@x.org,Zoe,,,,,,,');
+    expect(writeTable(t).split('\n')[3]).toBe('zoe@x.org,Zoe,,,,,,,,');
   });
 
   it('gives an assignment with one score that score beside the final grade, and an unmarked one blanks', () => {
@@ -64,6 +64,12 @@ describe('the semester’s marks as a table', () => {
     expect(t.header.slice(3)).toEqual(['exam', 'exam:returned', 'exam:score', 'exam:days_late', 'exam:penalty']);
     expect(t.rows[0]).toMatchObject({ exam: '45', 'exam:score': '50', 'exam:days_late': '1' });
     expect(t.rows[1]).toMatchObject({ exam: '', 'exam:returned': '', 'exam:score': '' });
+  });
+
+  it('keeps a single score typed before the questions were declared, a word too', () => {
+    const t = marksTable(roster(), [marked('a1', FLAT.replace(/score_individual:$/m, 'score_individual: pass'), { questions: Q })]);
+    expect(t.rows[0]).toMatchObject({ a1: '45', 'a1:score': '50', 'a1:Q1': '', 'a1:Q2': '' });
+    expect(t.rows[1]).toMatchObject({ a1: 'pass', 'a1:score': 'pass' });
   });
 
   it('gives each member the team’s points and their own final grade', () => {
@@ -153,9 +159,12 @@ describe('a file of marks as edits to the grid', () => {
 
   it('changes nothing when a download is imported back, a late student’s one score included', () => {
     const solo = writeTable(marksTable(roster(), [marked('a1', SOLO, { questions: Q })]));
-    expect(plan(solo)).toMatchObject({ error: '', matched: 2, edits: [], invalid: [] });
+    expect(plan(solo)).toMatchObject({ error: '', matched: 2, edits: [], invalid: [], ignored: [] });
     const flat = writeTable(marksTable(roster(), [marked('a1', FLAT)]));
-    expect(plan(flat, target(FLAT, []))).toMatchObject({ error: '', matched: 2, edits: [] });
+    expect(plan(flat, target(FLAT, []))).toMatchObject({ error: '', matched: 2, edits: [], ignored: [] });
+    // A single score under declared questions stays; another assignment's columns are named as ignored.
+    const mixed = writeTable(marksTable(roster(), [marked('a1', FLAT, { questions: Q }), marked('b2', null)]));
+    expect(plan(mixed, target(FLAT, ['Q1', 'Q2']))).toMatchObject({ error: '', matched: 2, edits: [], ignored: ['b2', 'b2:returned', 'b2:score', 'b2:days_late', 'b2:penalty'] });
   });
 });
 
@@ -202,7 +211,7 @@ describe('Download marks', () => {
     const gh = github().on('GET', /\/contents\/grading_sheets\/a1\.yml/, fileBody('a1.yml', SOLO)).on('GET', new RegExp(`/contents/${toldPath('a1')}`), fileBody('told', SOLO));
     const saved = await download(gh);
     expect(saved.name).toBe(`${ORG}-marks-2026-10-09.csv`);
-    expect((await saved.blob!.text()).split('\n').slice(0, 2)).toEqual(['hertie_email,name,github_handle,a1,a1:returned,a1:Q1,a1:Q2,a1:days_late,a1:penalty', 'ada@x.org,Ada,ada-l,9,yes,8,2,2,−20%']);
+    expect((await saved.blob!.text()).split('\n').slice(0, 2)).toEqual(['hertie_email,name,github_handle,a1,a1:returned,a1:score,a1:Q1,a1:Q2,a1:days_late,a1:penalty', 'ada@x.org,Ada,ada-l,9,yes,10,8,2,2,−20%']);
     expect(gh.seen.every((s) => s.method === 'GET')).toBe(true);
   });
 
