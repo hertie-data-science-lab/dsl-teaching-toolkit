@@ -51,7 +51,7 @@ export function RepoFile({ org, at, actions }: { org: string; at: { repo: string
 }
 
 /** An object URL for bytes, revoked when the view goes. */
-function useObjectUrl(bytes: Uint8Array | string | null, mime: string): string | null {
+export function useObjectUrl(bytes: Uint8Array | string | null, mime: string): string | null {
   const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     if (bytes === null || typeof URL === 'undefined' || !URL.createObjectURL) return;
