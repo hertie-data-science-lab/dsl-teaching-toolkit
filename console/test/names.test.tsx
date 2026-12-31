@@ -18,8 +18,8 @@ function sources(dir = SRC): string[] {
 }
 const ours = () => sources().map((p) => ({ rel: relative(SRC, p), text: readFileSync(p, 'utf8') }));
 
-/** Lines that must keep a retired spelling: the receipts label chain recognises the old label (0012 exception a). */
-const ALLOWED: { file: string; line: RegExp }[] = [{ file: 'model/mine.ts', line: /^export const RECEIPTS_LABELS = \['dsl-receipts', 'dsl-feedback'\];$/ }];
+/** Lines that must keep a retired spelling: the receipts label chain recognises the old label (0012 exception a); the semester grades file still heads its email column as the roster once did (gradebook._REGISTRAR_FIELDS). */
+const ALLOWED: { file: string; line: RegExp }[] = [{ file: 'model/mine.ts', line: /^export const RECEIPTS_LABELS = \['dsl-receipts', 'dsl-feedback'\];$/ }, { file: 'model/marksTable.ts', line: /^export const EMAIL_COLUMN = 'hertie_email';$/ }];
 const allowed = (file: string, line: string) => ALLOWED.some((a) => a.file === file && a.line.test(line.trim()));
 
 const RETIRED: [string, RegExp][] = [

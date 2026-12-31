@@ -219,7 +219,7 @@ describe('the semester’s defaults', () => {
   it('open from the Semester defaults button beside New assignment, as a modal at Assignments; Escape closes it', async () => {
     const out = html(<AssignmentsScreen {...props()} />);
     expect(out).not.toContain('Defaults: 5 days');
-    expect(out).toMatch(/<div class="actions"><button class="btn quiet" type="button" aria-haspopup="dialog">Semester defaults<\/button><a class="btn"[^>]*>New assignment<\/a>/);
+    expect(out).toMatch(/<button class="btn quiet" type="button" aria-haspopup="dialog">Semester defaults<\/button><a class="btn"[^>]*>New assignment<\/a>/);
     expect(out).not.toContain('role="dialog"');
 
     const root = document.createElement('div');

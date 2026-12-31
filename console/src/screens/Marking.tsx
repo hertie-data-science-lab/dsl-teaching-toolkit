@@ -18,6 +18,7 @@ import type { Env } from '../env';
 import type { ReadyProps } from './types';
 import { HandOutNow, isExternal, sheetName, withRunSetting } from './RunSettings';
 import { penaltyOf } from '../model/assignment';
+import { planImport } from '../model/marksTable';
 import { marksDraft, marksSubFolded, marksWidths, saveMarksDraft, saveMarksSubFolded, saveMarksWidths, type MarksDraft } from '../model/prefs';
 import { parseRoster, teamColumn, type RosterRow } from '../model/people';
 import type { Assignment } from '../model/types';
@@ -35,6 +36,7 @@ import { Check } from '../ui/icons';
 import type { TabProps } from './Assignments';
 import { cohortScope, questionFiles, todayOf, tzOf, useGradingConfigEdit, yearOf, type GradingConfigEdit } from './common';
 import { CONFIG_REPO, NAMES, ROSTER_PATH, STUDENTS_FILE } from '../model/names';
+import { ImportMarks } from './MarksFile';
 import { MarksDrawer, type DrawerBox, type DrawerLink } from './MarksDrawer';
 import { formatsList, questionFileError, questionRows, questionsValue, type QuestionRow } from '../tiers/grading';
 import { Questions } from './Course';
@@ -314,6 +316,7 @@ export function MarksTab(p: TabProps) {
   // Points per question, edited here into the template: open or not, and its own save.
   const [pointsOpen, setPointsOpen] = useState(false);
   const points = useGradingConfigEdit(p, a.template);
+  const [importing, setImporting] = useState(false);
   const file = p.files.file(org, CONFIG_REPO, path);
   const sha = file.kind === 'ready' ? file.sha : null;
   // Unsaved marks survive a reload: kept in this browser per sheet, with the sha they were made on,
@@ -928,6 +931,8 @@ export function MarksTab(p: TabProps) {
       </div>
       <div class="marks-tools">
         {points.file.kind === 'ready' && !pointsOpen ? <button class="btn small quiet points-toggle" type="button" onClick={() => { points.setSave({ kind: 'idle' }); setPointsOpen(true); }}>{qs.length ? 'Edit points per question' : 'Set points per question'}</button> : null}
+        {/* What the file is matched against must be read first: the students, and the questions. */}
+        <button class="btn small quiet" type="button" aria-haspopup="dialog" disabled={known === null || points.file.kind === 'loading' || points.file.kind === 'error'} onClick={() => setImporting(true)}>Import marks</button>
         <SaveBar state={save} onSave={() => void doSave()} label="Save marks" disabled={!dirty} small file={{ org, repo: CONFIG_REPO, path }} note={dirty ? [...(changed ? [`${plural(changed, noun)} changed`] : []), ...(snippetsEdited ? ['snippets changed'] : [])].join(' · ') : 'No unsaved changes'} />
       </div>
     </div>
@@ -1027,6 +1032,15 @@ export function MarksTab(p: TabProps) {
         {drawerView}
       </div>
       {markersTable}
+      {importing ? (
+        <ImportMarks onClose={() => setImporting(false)}
+          plan={sheet.group ? null : (t) => planImport(t, { slug: a.slug, questions: qs.map(([q]) => q), units: sheet.units, students, scoreOf: (u) => (qs.length ? scoreOf(u) : v(u.scorePath, u.score)) })}
+          onFill={(cells) => {
+            setEdits({ ...edits, ...Object.fromEntries(cells.map(([pth, value]) => [key(pth), value])) });
+            if (save.kind !== 'busy') setSave({ kind: 'idle' });
+            setImporting(false);
+          }} />
+      ) : null}
       {viewing !== null ? (
         <Modal title="Student view" onClose={() => setViewing(null)}>
           <div class="field">

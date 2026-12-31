@@ -154,7 +154,8 @@ Things whose *literal spelling* is depended on from outside Python:
   run rewrites only its own sheet's record, so a unit told through another sheet's run
   keeps counting here until this sheet's next run: a deliberate, safe over-count, since a
   scoped run cannot know what the other sheets' current marks were sent. The console
-  compares it with the sheet to count who a further Return marks would email, so it
+  compares it with the sheet to count who a further Return marks would email, and for
+  Download marks' `<slug>:returned` column (`model/marks.ts` `hasNews`), so it
   keeps the sheet's own dump (`grading_sheet._sheet_yaml`).
   Which keys count is the console's `TOLD_KEYS` (`model/marks.ts`), the sheet-side
   mirror of `distribute._GRADER_KEYS`: change one, change the other.

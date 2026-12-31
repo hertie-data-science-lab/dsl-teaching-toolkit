@@ -514,6 +514,10 @@ a first visit, mostly free 304s after).
 - Automation's heartbeat: the course's Scheduled release run list.
 - Screens that show a file read it directly: `schedule.yml` (Details, events),
   `semester.yml`, `students.csv`, a template's `grading_config.yml`, the site's `index.md`.
+- Download marks (Assignments) reads on the press, never before: the two roster files, and each
+  assignment's sheet, last-told record and `grading_config.yml` (three calls each). The CSV is
+  made in the browser (`src/model/marksTable.ts`). Import marks (the Marks tab) reads the chosen
+  file there too and only fills the grid; Save marks is the one write.
 - Course materials: the course org's repo list (`GET /orgs/{org}/repos`) for Other repos and
   last changes; a materials repo's recursive tree with each blob's sha, badged from its
   `.releaseignore` in the settings page's Files panel. The Release view also reads each
