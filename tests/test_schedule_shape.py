@@ -68,6 +68,14 @@ def _render(monkeypatch, tmp_path, sched) -> dict:
     # The goldens predate dating a released TBC row by when its files landed: no history
     # to read, so such a row renders as it did then (no `date:`, no `announce:`).
     monkeypatch.setattr(test_site.release_record, "first_landed", lambda *a: None)
+    # The goldens were rendered on 3 November 2026: read the clock as it stood, or the
+    # archive row gains `announce:` in the fortnight before a fixture's freeze date.
+    archive_entry = test_site.site._archive_entry
+    monkeypatch.setattr(
+        test_site.site,
+        "_archive_entry",
+        lambda archive, today: archive_entry(archive, date(2026, 11, 3)),
+    )
     # The entry names its READINGS.md (decision 0044): the site reads the landed copy.
     plan = _plan(
         monkeypatch,
