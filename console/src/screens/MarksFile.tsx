@@ -51,9 +51,13 @@ export function DownloadMarks({ p }: { p: ReadyProps }) {
         const y = new YamlText(text ?? '');
         if (y.errors.length) throw new Error(`the mark sheet of ${assignmentTitle(a)} does not parse`);
         const doc = y.toJS(), cfg = parseConfig(config?.text ?? null);
+        const sheet = text === null ? null : readSheet(text, doc), questions = isObj(cfg.questions) ? cfg.questions : null;
+        // No grading_config.yml is one score per student, as on the Marks tab; one that does not parse, or a sheet that says otherwise, would lose the questions.
+        if (sheet && new YamlText(config?.text ?? '').errors.length) throw new Error(`the grading_config.yml of ${assignmentTitle(a)} does not parse`);
+        if (!questions && sheet?.units.some((u) => isObj(u.score))) throw new Error(`${assignmentTitle(a)} is marked per question, but its grading_config.yml names no questions`);
         return {
-          slug: a.slug, sheet: text === null ? null : readSheet(text, doc), blocks: sheetUnits(doc), told: readTold(told),
-          questions: isObj(cfg.questions) ? cfg.questions : null, rate: penaltyOf(a), external: a.submit_shape === 'external' || isExternal(cfg),
+          slug: a.slug, sheet, blocks: sheetUnits(doc), told: readTold(told),
+          questions, rate: penaltyOf(a), external: a.submit_shape === 'external' || isExternal(cfg),
         };
       };
       const [students, system, marked] = await Promise.all([read(STUDENTS_FILE), read(ROSTER_PATH), Promise.all(list.map(one))]);

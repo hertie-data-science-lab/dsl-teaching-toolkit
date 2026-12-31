@@ -161,10 +161,13 @@ describe('a file of marks as edits to the grid', () => {
 
 describe('Download marks', () => {
   let root: HTMLElement | null = null;
-  afterEach(() => {
+  const unmount = () => {
     if (root) render(null, root);
     root?.remove();
     root = null;
+  };
+  afterEach(() => {
+    unmount();
     vi.restoreAllMocks();
   });
   const course: Course = { org: 'hertie-dsl-demo-course-e1234', name: 'Machine Learning', code: 'E1234', description: '', write: true, admins: [], cohorts: [], meta: {} };
@@ -190,10 +193,10 @@ describe('Download marks', () => {
     for (let i = 0; i < 100 && !saved.name && !root.querySelector('.check-line.bad'); i++) await act(() => new Promise((r) => setTimeout(r, 0)));
     return saved;
   }
-  const github = () => new FakeGitHub()
+  const github = (config: string | null = 'questions:\n  Q1: 10\n  Q2: 5\n') => new FakeGitHub()
     .on('GET', /\/contents\/students\.csv/, fileBody(STUDENTS_FILE, STUDENTS))
     .on('GET', /\/contents\/\.system\/roster\.csv/, fileBody(ROSTER_PATH, SYSTEM))
-    .on('GET', /\/contents\/grading_config\.yml/, fileBody('grading_config.yml', 'questions:\n  Q1: 10\n  Q2: 5\n'));
+    .on('GET', /\/contents\/grading_config\.yml/, () => (config === null ? { status: 404 } : { body: fileBody('grading_config.yml', config) }));
 
   it('saves the sheets as one file, writing nothing to GitHub', async () => {
     const gh = github().on('GET', /\/contents\/grading_sheets\/a1\.yml/, fileBody('a1.yml', SOLO)).on('GET', new RegExp(`/contents/${toldPath('a1')}`), fileBody('told', SOLO));
@@ -207,5 +210,18 @@ describe('Download marks', () => {
     const saved = await download(github().on('GET', /\/contents\/grading_sheets/, () => ({ status: 403, body: { message: 'Forbidden' } })));
     expect(saved.name).toBeUndefined();
     expect(root!.querySelector('.check-line.bad')!.textContent).toContain('Nothing was downloaded: ');
+  });
+
+  it('downloads nothing when the questions of a sheet marked per question are not known', async () => {
+    const withSheet = (config: string | null, sheet: string) => download(github(config).on('GET', /\/contents\/grading_sheets/, fileBody('a1.yml', sheet)));
+    const said = () => root!.querySelector('.check-line.bad')!.textContent;
+    expect((await withSheet('questions: [', SOLO)).name).toBeUndefined();
+    expect(said()).toBe('Nothing was downloaded: the grading_config.yml of Assignment 2: Regression does not parse');
+    unmount();
+    expect((await withSheet(null, SOLO)).name).toBeUndefined();
+    expect(said()).toBe('Nothing was downloaded: Assignment 2: Regression is marked per question, but its grading_config.yml names no questions');
+    unmount();
+    // No grading_config.yml is one score per student.
+    expect((await withSheet(null, FLAT)).name).toBe(`${ORG}-marks-2026-10-09.csv`);
   });
 });
