@@ -931,8 +931,8 @@ export function MarksTab(p: TabProps) {
       </div>
       <div class="marks-tools">
         {points.file.kind === 'ready' && !pointsOpen ? <button class="btn small quiet points-toggle" type="button" onClick={() => { points.setSave({ kind: 'idle' }); setPointsOpen(true); }}>{qs.length ? 'Edit points per question' : 'Set points per question'}</button> : null}
-        {/* What the file is matched against must be read first: the students, and the questions. */}
-        <button class="btn small quiet" type="button" aria-haspopup="dialog" disabled={known === null || points.file.kind === 'loading' || points.file.kind === 'error'} onClick={() => setImporting(true)}>Import marks</button>
+        {/* What the file is matched against must be read first (the students, the questions), and a save drops every edit as it ends. */}
+        <button class="btn small quiet" type="button" aria-haspopup="dialog" disabled={known === null || points.file.kind === 'loading' || points.file.kind === 'error' || save.kind === 'busy'} onClick={() => setImporting(true)}>Import marks</button>
         <SaveBar state={save} onSave={() => void doSave()} label="Save marks" disabled={!dirty} small file={{ org, repo: CONFIG_REPO, path }} note={dirty ? [...(changed ? [`${plural(changed, noun)} changed`] : []), ...(snippetsEdited ? ['snippets changed'] : [])].join(' · ') : 'No unsaved changes'} />
       </div>
     </div>

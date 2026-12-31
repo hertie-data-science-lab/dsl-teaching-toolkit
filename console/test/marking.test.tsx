@@ -1342,6 +1342,25 @@ describe('Import marks', () => {
     expect(puts(gh)).toEqual([]);
   });
 
+  it('waits for a save under way, which would drop what it fills', async () => {
+    const gh = github();
+    const send = gh.fetch;
+    let land = () => {};
+    const held = new Promise<void>((r) => (land = r));
+    gh.fetch = async (input, init) => {
+      if (init?.method === 'PUT') await held;
+      return send(input, init);
+    };
+    await marks(withRoster(), gh);
+    await type('input[aria-label="Q1 (out of 10) for cy-d"]', '3');
+    await click(button('Save marks'));
+    expect(button('Import marks').disabled).toBe(true);
+    land();
+    await settle(() => !button('Import marks').disabled);
+    expect(puts(gh)).toHaveLength(1);
+    expect(button('Import marks').disabled).toBe(false);
+  });
+
   it('fills a frozen sheet too', async () => {
     await marks(withRoster(files(`# Status: FROZEN\n${SHEET}`)));
     expect(root!.textContent).toContain('Frozen at the late cutoff.');
