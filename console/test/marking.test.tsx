@@ -1297,3 +1297,86 @@ describe('after a run finishes', () => {
     expect(getContents).toHaveBeenCalledTimes(3);
   });
 });
+
+describe('Import marks', () => {
+  const ROSTER = rosterFiles(COHORT_ORG, 'email,name,role,github_handle\n111@students.x.org,Ada L,enrolled,ada-l\nben@x.org,Ben K,enrolled,ben-k\n222@students.x.org,Cy D,enrolled,cy-d\n');
+  const withRoster = (f = files()) => Object.entries(ROSTER).reduce((acc, [path, text]) => seed(acc, path, text), f);
+  const choose = async (csv: string) => {
+    await click(button('Import marks'));
+    const el = q<HTMLInputElement>('#marks-file');
+    Object.defineProperty(el, 'files', { value: [new File([csv], 'exam.csv', { type: 'text/csv' })], configurable: true });
+    await act(() => void el.dispatchEvent(new Event('change', { bubbles: true })));
+    await settle(() => root!.querySelector('.modal .diff') !== null);
+  };
+  const box = (label: string) => q<HTMLInputElement>(`input[aria-label="${label}"]`).value;
+
+  it('says what the file would do, fills the grid on confirm, and writes only on Save marks', async () => {
+    const gh = github();
+    await marks(withRoster(), gh);
+    await choose('matriculation,Q1,Q2,Q3\n111,7,,1\n222,5,6,1\n999,1,1,1\nben@x.org,abc,4,1\n');
+    expect([...root!.querySelectorAll('.modal .diff > *')].map((x) => x.textContent)).toEqual([
+      'exam.csv against the grid', '3 rows matched on matriculation', '+ 3 blank marks to fill in', '~ 1 mark already in the grid would change',
+      '1 row not matched: 999 (not an enrolled student)', '1 cell left out, not a number: ben@x.org Q1 “abc”', '1 column ignored: Q3',
+    ]);
+    expect(box('Q1 (out of 10) for ada-l')).toBe('8');
+    await click(button('Fill the grid and change 1 mark'));
+    expect(root!.querySelector('.modal')).toBeNull();
+    expect(['ada-l', 'ben-k', 'cy-d'].map((h) => [box(`Q1 (out of 10) for ${h}`), box(`Q2 (out of 10) for ${h}`)])).toEqual([['7', '9'], ['pass', '4'], ['5', '6']]);
+    expect(root!.textContent).toContain('3 students changed');
+    expect(puts(gh)).toEqual([]);
+    await click(button('Save marks'));
+    await settle(() => puts(gh).length > 0);
+    const saved = parse(body(puts(gh)[0])).submissions;
+    expect(saved['ada-l'].score_individual).toEqual({ Q1: 7, Q2: 9 });
+    expect(saved['cy-d']).toMatchObject({ score_individual: { Q1: 5, Q2: 6 }, marked_by: USER.login });
+  });
+
+  it('changes nothing on Cancel, and counts a mark typed but not saved as one it would change', async () => {
+    const gh = github();
+    await marks(withRoster(), gh);
+    await type('input[aria-label="Q1 (out of 10) for cy-d"]', '3');
+    await choose('github_handle,Q1\ncy-d,4\n');
+    expect(button('Fill the grid and change 1 mark')).toBeDefined();
+    await click(button('Cancel'));
+    expect(box('Q1 (out of 10) for cy-d')).toBe('3');
+    expect(puts(gh)).toEqual([]);
+  });
+
+  it('waits for a save under way, which would drop what it fills', async () => {
+    const gh = github();
+    const send = gh.fetch;
+    let land = () => {};
+    const held = new Promise<void>((r) => (land = r));
+    gh.fetch = async (input, init) => {
+      if (init?.method === 'PUT') await held;
+      return send(input, init);
+    };
+    await marks(withRoster(), gh);
+    await type('input[aria-label="Q1 (out of 10) for cy-d"]', '3');
+    await click(button('Save marks'));
+    expect(button('Import marks').disabled).toBe(true);
+    land();
+    await settle(() => !button('Import marks').disabled);
+    expect(puts(gh)).toHaveLength(1);
+    expect(button('Import marks').disabled).toBe(false);
+  });
+
+  it('fills a frozen sheet too', async () => {
+    await marks(withRoster(files(`# Status: FROZEN\n${SHEET}`)));
+    expect(root!.textContent).toContain('Frozen at the late cutoff.');
+    await choose('github_handle,Q1\ncy-d,4\n');
+    await click(button('Fill the grid'));
+    expect(box('Q1 (out of 10) for cy-d')).toBe('4');
+  });
+
+  it('waits for the roster, and says a team assignment is typed in the grid', async () => {
+    await marks();
+    expect(button('Import marks').disabled).toBe(true);
+    render(null, root!);
+    root!.remove();
+    await marks(withRoster(files('teams:\n  geneva:\n    score_group:\n      Q1:\n      Q2:\n    members:\n      ada-l:\n        adjustment_individual:\n')));
+    await click(button('Import marks'));
+    expect(q('.modal').textContent).toContain('Import is for individual assignments.');
+    expect(root!.querySelector('#marks-file')).toBeNull();
+  });
+});

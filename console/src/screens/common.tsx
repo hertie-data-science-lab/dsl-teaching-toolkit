@@ -39,7 +39,7 @@ const configText = (p: TemplateReader, template: string): string | null => {
 };
 
 /** grading_config.yml parsed, `submit_via` in its current spelling (course.canonical_submit_via), so every shape test reads one word. */
-function parseConfig(text: string | null): Record<string, unknown> {
+export function parseConfig(text: string | null): Record<string, unknown> {
   if (text === null) return {};
   try {
     const d = parse(text);

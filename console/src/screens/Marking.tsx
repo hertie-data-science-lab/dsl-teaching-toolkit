@@ -10,14 +10,15 @@ import { YamlText, blank, deepEqual, isObj, type Path } from '../edit/yamlText';
 import { Invalid } from '../forms/Form';
 import { assignmentTitle, fmtDay, fmtShort, fmtTime, fmtWhen, plural, str } from '../model/format';
 import {
-  HOLD_WORDS, NOTES_KEY, SNIPPETS_KEY, cellValue, daysLateFault, effectivePenalty, finalGrade, holdReasons, lateRule, markerLines, num, overrideText, overrideValue, percentOff, questionFile,
-  questionPoints, rateApplies, readSheet, readSnippets, readTold, round, rowsChanged, scoreTotal, sheetUnits, singleScore, spread, studentMarks, toldPath, unitDaysLate, untold, type HoldReason, type HoldUnit, type Penalty, type Person, type Unit,
+  HOLD_WORDS, NOTES_KEY, SNIPPETS_KEY, cellValue, daysLateFault, effectivePenalty, finalGrade, hasNews, holdReasons, lateRule, markerLines, noMark, num, overrideText, overrideValue, percentOff, questionFile,
+  questionPoints, readSheet, readSnippets, readTold, round, rowsChanged, scoreTotal, sheetUnits, singleScore, spread, studentMarks, toldPath, unitDaysLate, type HoldReason, type HoldUnit, type Penalty, type Person, type Unit,
 } from '../model/marks';
 import { SOURCE_WORD, scheduleFile, valueWord } from '../model/settings';
 import type { Env } from '../env';
 import type { ReadyProps } from './types';
 import { HandOutNow, isExternal, sheetName, withRunSetting } from './RunSettings';
-import { penaltyRate } from '../model/policy';
+import { penaltyOf } from '../model/assignment';
+import { planImport } from '../model/marksTable';
 import { marksDraft, marksSubFolded, marksWidths, saveMarksDraft, saveMarksSubFolded, saveMarksWidths, type MarksDraft } from '../model/prefs';
 import { parseRoster, teamColumn, type RosterRow } from '../model/people';
 import type { Assignment } from '../model/types';
@@ -35,14 +36,10 @@ import { Check } from '../ui/icons';
 import type { TabProps } from './Assignments';
 import { cohortScope, questionFiles, todayOf, tzOf, useGradingConfigEdit, yearOf, type GradingConfigEdit } from './common';
 import { CONFIG_REPO, NAMES, ROSTER_PATH, STUDENTS_FILE } from '../model/names';
+import { ImportMarks } from './MarksFile';
 import { MarksDrawer, type DrawerBox, type DrawerLink } from './MarksDrawer';
 import { formatsList, questionFileError, questionRows, questionsValue, type QuestionRow } from '../tiers/grading';
 import { Questions } from './Course';
-
-/** The late penalty the marks grid applies: the assignment's effective `late_penalty_per_day` as status states it (`status_json.run_settings`). */
-function penaltyOf(a: Assignment): number | null {
-  return penaltyRate(a.settings?.late_penalty_per_day?.value);
-}
 
 /** The assignment's late rule in the one wording the lede, the Penalty `?` and Return marks share. */
 const lateRuleOf = (a: Assignment) => lateRule(penaltyOf(a), a.settings?.late_window_days?.value, a.submit_shape === 'external');
@@ -186,9 +183,6 @@ const holdUnit = (u: Unit, score: unknown, latePenalty: unknown, adj: (pr: Perso
   score, daysLate: days, byMarker, latePenalty, people: u.people.map((pr) => ({ handle: pr.handle, adjustment: adj(pr) })),
 });
 
-/** Whether a score cell holds no mark at all (grades.is_blank: a map of blanks too). */
-const noMark = (score: unknown) => (isObj(score) ? Object.values(score).every(blank) : blank(score));
-
 /**
  * Who a preview would email, from the preview issue's body (grades._preview_body): each handle with
  * why, and this assignment's mark change where it has one ("ana-lopez (mark 36 -> 40)").
@@ -322,6 +316,7 @@ export function MarksTab(p: TabProps) {
   // Points per question, edited here into the template: open or not, and its own save.
   const [pointsOpen, setPointsOpen] = useState(false);
   const points = useGradingConfigEdit(p, a.template);
+  const [importing, setImporting] = useState(false);
   const file = p.files.file(org, CONFIG_REPO, path);
   const sha = file.kind === 'ready' ? file.sha : null;
   // Unsaved marks survive a reload: kept in this browser per sheet, with the sha they were made on,
@@ -437,8 +432,7 @@ export function MarksTab(p: TabProps) {
     const marked = sheetRead.units.filter((u) => !isHeld(u) && !noMark(u.score));
     const offRoster = (u: Unit) => known !== null && u.people.length > 0 && u.people.every((pr) => !known.has(fold(pr.handle)));
     const ready = marked.filter((u) => !offRoster(u));
-    const rateMoved = lastTold.rate !== undefined && lastTold.rate !== rate;
-    const sending = ready.filter((u) => untold(blocks[u.key], lastTold.units[u.key]) || (rateMoved && rateApplies(daysOf(u), u.latePenalty))).length;
+    const sending = ready.filter((u) => hasNews(blocks[u.key], u.key, lastTold, rate, daysOf(u), u.latePenalty)).length;
     const anyMark = sheetRead.units.some((u) => !noMark(u.score));
     const finals = sheetRead.units.flatMap((u) => {
       const pen = effectivePenalty(rate, daysOf(u), u.latePenalty);
@@ -937,6 +931,8 @@ export function MarksTab(p: TabProps) {
       </div>
       <div class="marks-tools">
         {points.file.kind === 'ready' && !pointsOpen ? <button class="btn small quiet points-toggle" type="button" onClick={() => { points.setSave({ kind: 'idle' }); setPointsOpen(true); }}>{qs.length ? 'Edit points per question' : 'Set points per question'}</button> : null}
+        {/* What the file is matched against must be read first (the students, the questions), and a save drops every edit as it ends. */}
+        <button class="btn small quiet" type="button" aria-haspopup="dialog" disabled={known === null || points.file.kind === 'loading' || points.file.kind === 'error' || save.kind === 'busy'} onClick={() => setImporting(true)}>Import marks</button>
         <SaveBar state={save} onSave={() => void doSave()} label="Save marks" disabled={!dirty} small file={{ org, repo: CONFIG_REPO, path }} note={dirty ? [...(changed ? [`${plural(changed, noun)} changed`] : []), ...(snippetsEdited ? ['snippets changed'] : [])].join(' · ') : 'No unsaved changes'} />
       </div>
     </div>
@@ -1036,6 +1032,15 @@ export function MarksTab(p: TabProps) {
         {drawerView}
       </div>
       {markersTable}
+      {importing ? (
+        <ImportMarks onClose={() => setImporting(false)}
+          plan={sheet.group ? null : (t) => planImport(t, { slug: a.slug, questions: qs.map(([q]) => q), units: sheet.units, students, scoreOf: (u) => (qs.length ? scoreOf(u) : v(u.scorePath, u.score)) })}
+          onFill={(cells) => {
+            setEdits({ ...edits, ...Object.fromEntries(cells.map(([pth, value]) => [key(pth), value])) });
+            if (save.kind !== 'busy') setSave({ kind: 'idle' });
+            setImporting(false);
+          }} />
+      ) : null}
       {viewing !== null ? (
         <Modal title="Student view" onClose={() => setViewing(null)}>
           <div class="field">

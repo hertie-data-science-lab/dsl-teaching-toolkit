@@ -37,13 +37,17 @@ export const teamColumn = (a: { number?: number | null; slug: string }) => `${TE
 /** The roster's role value for an auditor (`roster.ROLE_AUDITOR`); any other value reads as enrolled. */
 export const AUDITOR = 'auditor';
 
-/** How many roster rows are students (enrolled) and how many auditors, as `roster.normalise_role` reads the role. */
+/** Whether a roster row is an auditor, as `roster.normalise_role` reads the role. */
+export const isAuditor = (r: { role?: string }): boolean => (r.role ?? '').trim().toLowerCase() === AUDITOR;
+
+/** How many roster rows are students (enrolled) and how many auditors. */
 export function roleSplit(rows: { role?: string }[]): { students: number; auditors: number } {
-  const auditors = rows.filter((r) => (r.role ?? '').trim().toLowerCase() === AUDITOR).length;
+  const auditors = rows.filter(isAuditor).length;
   return { students: rows.length - auditors, auditors };
 }
 
-const emailKey = (e: string) => e.trim().toLowerCase();
+/** An email as the roster files are joined on it (`roster._key`). */
+export const emailKey = (e: string) => e.trim().toLowerCase();
 
 /** `.system/roster.csv` by email (casefolded): the first row of an email wins, as `roster.parse_system` reads it. */
 export function systemByEmail(text: string | null | undefined): Map<string, Record<string, string>> {

@@ -248,6 +248,14 @@ export function rateApplies(daysLate: unknown, latePenalty: unknown): boolean {
   return days !== null && days > 0 && lateChoice(latePenalty).mode === 'apply';
 }
 
+/**
+ * Whether Return marks would tell a marked unit's people something new: its saved block differs
+ * from what they were last told, or the late rate has moved since and its final grade with it.
+ */
+export function hasNews(block: unknown, key: string, told: Told, rate: number | null, daysLate: unknown, latePenalty: unknown): boolean {
+  return untold(block, told.units[key]) || (told.rate !== undefined && told.rate !== rate && rateApplies(daysLate, latePenalty));
+}
+
 /** One `questions:` entry's maximum: `Q1: 15`, or `Q1: {points: 15, file: report.tex}`. */
 export function questionPoints(entry: unknown): unknown {
   return isObj(entry) ? (entry.points ?? null) : entry;
@@ -282,6 +290,9 @@ export function questionsFromRows(rows: ([string, string] | [string, string, str
 
 /** A unit marked with one score rather than per question: a scalar, not blank (it stays the total until per-question marks replace it). */
 export const singleScore = (u: Unit) => !isObj(u.score) && !blank(u.score);
+
+/** Whether a score cell holds no mark at all (grades.is_blank: a map of blanks too). */
+export const noMark = (score: unknown) => (isObj(score) ? Object.values(score).every(blank) : blank(score));
 
 /** What a score cell adds up to; null when there is nothing to add or a value is not a number. */
 export function scoreTotal(score: unknown, questions?: Record<string, unknown> | null): number | null {
@@ -417,7 +428,7 @@ export const HOLD_WORDS: Record<HoldReason, string> = {
 };
 
 /** A cell as the engine's `as_decimal` reads it: a plain decimal number, else null (`0x10`, `−3`, `14/15` are not numbers). */
-function decimal(v: unknown): number | null {
+export function decimal(v: unknown): number | null {
   if (v === null || v === undefined || typeof v === 'boolean') return null;
   const t = String(v).trim();
   if (!/^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?$/i.test(t)) return null;

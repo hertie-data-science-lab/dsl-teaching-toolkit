@@ -113,6 +113,31 @@ preview names who would be emailed. The Overview's Return marks opens this same 
 template; a row that already has a single score keeps it as its total until you enter points per question. Before the
 hand-out there is no sheet: the tab says when it hands out and offers **Hand out now**.
 
+### Marks as a CSV
+
+**Download marks**, on the semester's Assignments page, saves one CSV of every assignment's marks as
+the sheets hold them now, returned or not. It has a row per enrolled student (`hertie_email`, `name`,
+`github_handle`; a student who has not joined has no handle), then for each assignment:
+
+| Column | Holds |
+| --- | --- |
+| `<slug>` | the final grade, as Student view shows it |
+| `<slug>:returned` | `yes` when the student was last told exactly this, `no` when Return marks would tell them something new, blank when unmarked |
+| `<slug>:score` | the score before any penalty or adjustment: as typed, or the questions added up; on a team assignment, the team's |
+| `<slug>:<question>` | the points for each declared question |
+| `<slug>:days_late`, `<slug>:penalty` | how late, and what it cost |
+
+**Import marks**, above an individual assignment's grid, fills the grid from a CSV (separated by
+commas). It saves nothing: check the grid, then **Save marks**.
+
+- Rows are matched by `hertie_email` or `email`, else `github_handle`, else the first column, read as
+  an email or a handle. The part before the @ (a matriculation number, say) is enough when one enrolled
+  student has it.
+- Columns are the declared question names (`Q1` or `<slug>:Q1`); without questions, `score`, or
+  `<slug>` holding the score before any penalty (a download's `<slug>:score` is used first). Declare questions first with **Set points per question**.
+- Before anything is filled in, it lists the rows, columns and cells it leaves out and counts the
+  marks it would change. A blank cell never clears a mark.
+
 ### When a sheet has something nobody can act on
 
 The quarter-hourly tick reads every sheet. Anything it cannot use - a save that does not
@@ -190,7 +215,7 @@ repo's, so it would accuse the entire semester of one student's late push), and
 3. **Collect submissions** (button) does that refresh now instead of waiting. It never
    freezes anything. Its `assignment` box names the schedule key only when two entries
    share the template.
-4. **Type the marks.** Anything you write is kept forever - including keys you invent, and
+4. **Type the marks**, or [import them](#marks-as-a-csv). Anything you write is kept forever - including keys you invent, and
    rows for students who have left. A blank row for a student who moved to another team
    is dropped. Delete a key and it stays deleted.
 5. **The late cutoff** (the due date plus the late window) freezes the
@@ -216,7 +241,8 @@ could change is not it.
   final grade. Each member of a team reads the team's shared feedback here, in their own
   repo, beside their own grade.
 - **`.system/semester-grades.csv`** in `semester-config` - the semester grades file, one row per
-  enrolled student including the ungraded. Private, never logged.
+  enrolled student including the ungraded, final grades as returned. Private, never logged. For
+  marks per question or not yet returned, use [Download marks](#marks-as-a-csv).
 - **An email** with a link and no marks in it.
 
 Nothing is said twice: every send is recorded in `.system/gradebook/distributed.csv`, so a re-run

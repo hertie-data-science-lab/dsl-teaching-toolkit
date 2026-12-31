@@ -1,5 +1,6 @@
 // An assignment's phase as the console counts it, from the engine's state.
 
+import { penaltyRate } from './policy';
 import type { Assignment, AssignmentState } from './types';
 
 /**
@@ -21,6 +22,9 @@ export const pastDue = (a: Pick<Assignment, 'state'>): boolean => phaseOf(a) ===
 
 /** Whether the assignment is done in teams (the engine reports a team count only then). */
 export const isGroup = (a: Pick<Assignment, 'teams'>): boolean => a.teams !== null && a.teams !== undefined;
+
+/** The late penalty the marks grid applies: the assignment's effective `late_penalty_per_day` as status states it (`status_json.run_settings`). */
+export const penaltyOf = (a: Pick<Assignment, 'settings'>): number | null => penaltyRate(a.settings?.late_penalty_per_day?.value);
 
 /** Submissions so far; a gradebook that does not say counts none. */
 export const submissionsOf = (a: Pick<Assignment, 'submissions'>): number => a.submissions ?? 0;
