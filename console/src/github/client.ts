@@ -179,12 +179,16 @@ interface CacheEntry {
 
 export interface ClientOptions {
   token: () => string | null;
+  /** Get a new token after a 401; true when `token` now answers with one. */
+  renew?: () => Promise<boolean>;
   fetch?: Fetch;
   baseUrl?: string;
   onRateLimit?: (rl: RateLimit) => void;
 }
 
 export const API = 'https://api.github.com';
+/** Said instead of GitHub's "Bad credentials" when the signed-in token no longer works. */
+export const EXPIRED = 'Your sign-in has expired. Copy anything unsaved, then sign out and sign in again.';
 
 /** Base64 of bytes, built in chunks so a large file does not overflow the argument list. */
 export function toBase64(bytes: Uint8Array): string {
@@ -260,7 +264,24 @@ export class GitHubClient {
     return path.startsWith('http') ? path : `${this.base}${path}`;
   }
 
+  /**
+   * The one place a request goes out. A 401 means the token ran out: get a new one (unless it
+   * was replaced while this request was on its way) and send the request once more.
+   */
+  private async request(url: string, method: string, body?: string, extra?: Record<string, string>): Promise<Response> {
+    const go = () => this.fetchFn(url, { method, headers: this.headers(extra), body, cache: 'no-store' });
+    const sent = this.opts.token();
+    let res = await go();
+    if (res.status === 401 && sent) {
+      const now = this.opts.token();
+      if ((now && now !== sent) || (await this.opts.renew?.())) res = await go();
+    }
+    this.noteRateLimit(res);
+    return res;
+  }
+
   private async fail(res: Response, url: string): Promise<never> {
+    if (res.status === 401 && this.opts.token()) throw new GitHubError(401, EXPIRED, url);
     let message = `${res.status} ${res.statusText}`;
     try {
       const body = (await res.json()) as { message?: string };
@@ -277,8 +298,7 @@ export class GitHubClient {
     const url = this.url(path);
     const cached = this.cache.get(url);
     const extra: Record<string, string> = cached ? { 'If-None-Match': cached.etag } : {};
-    const res = await this.fetchFn(url, { method: 'GET', headers: this.headers(extra), cache: 'no-store' });
-    this.noteRateLimit(res);
+    const res = await this.request(url, 'GET', undefined, extra);
     if (res.status === 304 && cached) return { body: cached.body as T, headers: cached.headers };
     if (!res.ok) return this.fail(res, url);
     const body = (await res.json()) as T;
@@ -303,13 +323,7 @@ export class GitHubClient {
 
   async send<T>(method: string, path: string, body?: unknown): Promise<T | null> {
     const url = this.url(path);
-    const res = await this.fetchFn(url, {
-      method,
-      headers: this.headers(body === undefined ? undefined : { 'Content-Type': 'application/json' }),
-      body: body === undefined ? undefined : JSON.stringify(body),
-      cache: 'no-store',
-    });
-    this.noteRateLimit(res);
+    const res = await (body === undefined ? this.request(url, method) : this.request(url, method, JSON.stringify(body), { 'Content-Type': 'application/json' }));
     if (!res.ok) return this.fail(res, url);
     // A write changes what the next read returns: drop every cached GET under this repo,
     // however its owner and name were cased (GitHub reads them case-insensitively).
@@ -559,8 +573,7 @@ export class GitHubClient {
   /** A blob's content, base64 as GitHub gives it (not cached: a blob is read once, to copy it). */
   async readBlob(owner: string, repo: string, sha: string): Promise<string> {
     const url = this.url(`/repos/${owner}/${repo}/git/blobs/${sha}`);
-    const res = await this.fetchFn(url, { method: 'GET', headers: this.headers(), cache: 'no-store' });
-    this.noteRateLimit(res);
+    const res = await this.request(url, 'GET');
     if (!res.ok) return this.fail(res, url);
     return ((await res.json()) as { content?: string }).content?.replace(/\n/g, '') ?? '';
   }
@@ -611,8 +624,7 @@ export class GitHubClient {
   /** A file's bytes as `getBytes` reads them, but never kept: a one-off read (Generate draft's PDFs) evicts nothing. */
   async fetchBytes(owner: string, repo: string, path: string, sha: string, size: number): Promise<Uint8Array> {
     const url = this.url(size > ONE_MB ? `/repos/${owner}/${repo}/git/blobs/${sha}` : `/repos/${owner}/${repo}/contents/${encPath(path)}`);
-    const res = await this.fetchFn(url, { method: 'GET', headers: this.headers(), cache: 'no-store' });
-    this.noteRateLimit(res);
+    const res = await this.request(url, 'GET');
     if (!res.ok) return this.fail(res, url);
     const body = (await res.json()) as { content?: string; encoding?: string };
     return fromBase64(body.content ?? '');
@@ -621,13 +633,7 @@ export class GitHubClient {
   /** GitHub's own rendering of markdown (sanitised by GitHub), with `context` (`owner/repo`) for its links. */
   async renderMarkdown(text: string, context?: string): Promise<string> {
     const url = this.url('/markdown');
-    const res = await this.fetchFn(url, {
-      method: 'POST',
-      headers: this.headers({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ text, mode: 'gfm', ...(context ? { context } : {}) }),
-      cache: 'no-store',
-    });
-    this.noteRateLimit(res);
+    const res = await this.request(url, 'POST', JSON.stringify({ text, mode: 'gfm', ...(context ? { context } : {}) }), { 'Content-Type': 'application/json' });
     if (!res.ok) return this.fail(res, url);
     return res.text();
   }
@@ -710,8 +716,7 @@ export class GitHubClient {
   /** Whether `user` is a member of `org` (as far as the caller may see). */
   async isOrgMember(org: string, user: string): Promise<boolean | null> {
     const url = this.url(`/orgs/${org}/members/${user}`);
-    const res = await this.fetchFn(url, { method: 'GET', headers: this.headers(), cache: 'no-store' });
-    this.noteRateLimit(res);
+    const res = await this.request(url, 'GET');
     if (res.status === 204) return true;
     if (res.status === 404 || res.status === 302) return false;
     return null;

@@ -3,6 +3,7 @@ import { APP_PENDING_KEY, APP_SESSION_KEY, AppAuth, AUTHORIZE_URL, NOT_CONFIGURE
 import { ConsoleAuth } from '../src/auth/console';
 import { PatAuth, TOKEN_KEY } from '../src/auth/pat';
 import { RETRY_MS, type KeyStore } from '../src/auth/types';
+import { EXPIRED, GitHubClient } from '../src/github/client';
 import { FakeGitHub, json } from './fake';
 
 const RELAY = 'https://relay.example';
@@ -246,7 +247,121 @@ describe('AppAuth', () => {
   });
 });
 
+describe('AppAuth.renew', () => {
+  beforeEach(() => vi.useFakeTimers({ now: Date.parse('2026-09-24T09:00:00Z') }));
+  afterEach(() => vi.useRealTimers());
+
+  /** A signed-in tab whose access token GitHub stops accepting once `expire` is called. */
+  async function signedIn(refresh: () => Response | Promise<Response>, saved: object = {}) {
+    let dead = '';
+    const gh = new FakeGitHub()
+      .on('GET', '/user', (req) => (req.headers.Authorization === dead ? json({ message: 'Bad credentials' }, 401) : json(user)))
+      .on('POST', `${RELAY}/refresh`, () => json({}));
+    const relay = vi.fn(refresh);
+    const fetch = async (url: string, init?: RequestInit) => {
+      const res = await gh.fetch(url, init);
+      return url.startsWith(RELAY) ? relay() : res;
+    };
+    const s = store();
+    s.setItem(APP_SESSION_KEY, JSON.stringify({ access_token: 'ghu_old', refresh_token: 'ghr_old', expires_at: Date.now() + HOUR, ...saved }));
+    const onLost = vi.fn();
+    const { auth } = app({ fetch, store: s, onLost });
+    await auth.restore();
+    const client = new GitHubClient({ token: () => auth.token(), renew: () => auth.renew(), fetch });
+    return { auth, client, relay, onLost, store: s, expire: () => (dead = 'Bearer ghu_old') };
+  }
+  const fresh = () => json({ access_token: 'ghu_new', refresh_token: 'ghr_new', expires_in: 28800 });
+  const refused = () => json({ error: 'bad_refresh_token' }, 400);
+
+  it('refreshes once for two requests that find the token expired', async () => {
+    const { auth, client, relay, store: s, expire } = await signedIn(fresh);
+    expire();
+    const both = await Promise.all([client.getUser(), client.getUser()]);
+    expect(both.map((u) => u.login)).toEqual(['octo', 'octo']);
+    expect(relay).toHaveBeenCalledOnce();
+    expect(auth.token()).toBe('ghu_new');
+    expect(JSON.parse(s.map.get(APP_SESSION_KEY)!).refresh_token).toBe('ghr_new');
+  });
+
+  it('shares the refresh the timer already started', async () => {
+    let answer = (_: Response) => {};
+    const { auth, relay } = await signedIn(() => new Promise<Response>((r) => (answer = r)));
+    await vi.advanceTimersByTimeAsync(55 * 60 * 1000);
+    const renewed = auth.renew();
+    answer(fresh());
+    expect(await renewed).toBe(true);
+    expect(relay).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the session and stops the timer when the refresh is refused', async () => {
+    const { auth, client, relay, onLost, expire } = await signedIn(refused);
+    expire();
+    await expect(client.getUser()).rejects.toThrow(EXPIRED);
+    await expect(client.getUser()).rejects.toThrow(EXPIRED);
+    await vi.advanceTimersByTimeAsync(9 * HOUR);
+    expect(relay).toHaveBeenCalledOnce();
+    expect(onLost).not.toHaveBeenCalled();
+    expect(auth.token()).toBe('ghu_old');
+  });
+
+  it('keeps the session when the refresh a request joined on the timer is refused', async () => {
+    let answer = (_: Response) => {};
+    const { auth, relay, onLost } = await signedIn(() => new Promise<Response>((r) => (answer = r)));
+    await vi.advanceTimersByTimeAsync(55 * 60 * 1000);
+    const renewed = auth.renew();
+    answer(refused());
+    expect(await renewed).toBe(false);
+    await vi.advanceTimersByTimeAsync(9 * HOUR);
+    expect(relay).toHaveBeenCalledOnce();
+    expect(onLost).not.toHaveBeenCalled();
+    expect(auth.token()).toBe('ghu_old');
+  });
+
+  it('leaves the timer to try again when the relay does not answer', async () => {
+    let up = false;
+    const { auth } = await signedIn(() => (up ? fresh() : json({}, 502)));
+    expect(await auth.renew()).toBe(false);
+    up = true;
+    await vi.advanceTimersByTimeAsync(55 * 60 * 1000);
+    expect(auth.token()).toBe('ghu_new');
+  });
+
+  it('does not bring back a session signed out while it was renewing', async () => {
+    let answer = (_: Response) => {};
+    const { auth, store: s } = await signedIn(() => new Promise<Response>((r) => (answer = r)));
+    const renewed = auth.renew();
+    await vi.advanceTimersByTimeAsync(0);
+    auth.signOut();
+    answer(fresh());
+    expect(await renewed).toBe(false);
+    expect(auth.token()).toBeNull();
+    expect(s.map.has(APP_SESSION_KEY)).toBe(false);
+  });
+
+  it('has nothing to renew when the App tokens do not expire', async () => {
+    const { auth, relay } = await signedIn(fresh, { refresh_token: '', expires_at: 0 });
+    expect(await auth.renew()).toBe(false);
+    expect(relay).not.toHaveBeenCalled();
+  });
+});
+
 describe('ConsoleAuth', () => {
+  it('renews an App session, and never a pasted token', async () => {
+    const { gh, relayCalls } = world();
+    const appStore = store();
+    appStore.setItem(APP_SESSION_KEY, JSON.stringify({ access_token: 'ghu_saved', refresh_token: 'ghr_saved', expires_at: Date.now() + 4 * HOUR }));
+    const byApp = new ConsoleAuth(new PatAuth({ store: store() }), app({ fetch: gh.fetch, store: appStore }).auth);
+    await byApp.restore();
+    expect(await byApp.renew()).toBe(true);
+    expect(byApp.token()).toBe('ghu_1');
+    byApp.signOut();
+    const pat = new FakeGitHub().on('GET', '/user', () => json(user, 200, { 'x-oauth-scopes': 'repo, workflow' }));
+    const byToken = new ConsoleAuth(new PatAuth({ fetch: pat.fetch, store: store() }), app({ fetch: gh.fetch }).auth);
+    await byToken.signIn('ghp_x');
+    expect(await byToken.renew()).toBe(false);
+    expect(relayCalls()).toHaveLength(1);
+  });
+
   it('falls back to a remembered token, and answers with whichever signed in', async () => {
     const gh = new FakeGitHub().on('GET', '/user', () => json(user, 200, { 'x-oauth-scopes': 'repo, workflow' }));
     const s = store();

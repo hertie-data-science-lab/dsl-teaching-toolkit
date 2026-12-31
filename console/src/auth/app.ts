@@ -16,6 +16,12 @@ interface Session {
   expires_at: number; // epoch ms; 0 when the App's tokens do not expire
 }
 
+/** A /refresh on its way: whether it kept a new token, and whether a request GitHub answered 401 waits for it. */
+interface Refresh {
+  done: Promise<boolean>;
+  waited: boolean;
+}
+
 interface Pending {
   state: string;
   verifier: string;
@@ -33,7 +39,7 @@ export interface AppAuthOptions {
   location?: () => string;
   replaceUrl?: (url: string) => void;
   navigate?: (url: string) => void;
-  /** Called when the session ends by itself (the refresh token was refused). */
+  /** Called when the session ends by itself (the refresh on the timer was refused). */
   onLost?: () => void;
   /** Tests: the wait between reload checks GitHub did not answer. */
   sleep?: (ms: number) => Promise<void>;
@@ -56,13 +62,15 @@ async function challenge(verifier: string): Promise<string> {
  * random `state` and a PKCE challenge, take the `code` back on the console's own URL, and
  * have the relay (relay/) exchange it, because GitHub's token endpoint needs the App's
  * client secret and sends no CORS headers. Tokens live in sessionStorage only and are
- * refreshed shortly before the 8-hour access token runs out.
+ * refreshed shortly before the 8-hour access token runs out, or when GitHub answers 401
+ * because that refresh was missed (`renew`).
  */
 export class AppAuth implements Auth {
   private session: Session | null = null;
   private who: GhUser | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
   private failures = 0;
+  private refreshing: Refresh | null = null;
   private callback: { code: string; verifier: string } | { error: string } | null = null;
   private readonly opts: AppAuthOptions;
   private readonly fetchFn: Fetch;
@@ -179,17 +187,56 @@ export class AppAuth implements Auth {
     this.failures++;
   }
 
-  private async refresh(): Promise<void> {
-    const s = this.session;
-    if (!s) return;
+  /**
+   * Refresh now, for a request GitHub answered 401: true when a new token was kept. A refusal
+   * keeps the session, because signing out would drop the form the person was saving, and
+   * stops the timer, which would sign them out later; the request says what to do.
+   */
+  async renew(): Promise<boolean> {
+    if (!this.session?.refresh_token) return false;
+    const r = this.spend(this.session);
+    r.waited = true;
     try {
-      // A refresh token works once: the old pair dies when the new one is issued. A tab
-      // duplicated from this one carries a copy of this sessionStorage, so whichever tab
-      // refreshes second is refused (bad_refresh_token) and signs out; signing in again
-      // there is the fix.
-      this.keep(await this.relay('/refresh', { refresh_token: s.refresh_token }));
+      return await r.done;
+    } catch (e) {
+      if (e instanceof SignInError && this.session) {
+        if (this.timer) clearTimeout(this.timer);
+        this.timer = null;
+        this.session = { ...this.session, refresh_token: '' }; // refused for good: do not ask again
+      }
+      return false;
+    }
+  }
+
+  /**
+   * Send the refresh token to the relay, or join the call already on its way. A refresh token
+   * works once: the old pair dies when the new one is issued. A tab duplicated from this one
+   * carries a copy of this sessionStorage, so whichever tab refreshes second is refused
+   * (bad_refresh_token); signing in again there is the fix.
+   */
+  private spend(s: Session): Refresh {
+    this.refreshing ??= {
+      done: this.relay('/refresh', { refresh_token: s.refresh_token })
+        .then((next) => {
+          if (this.session !== s) return false; // signed out meanwhile
+          this.keep(next);
+          return true;
+        })
+        .finally(() => (this.refreshing = null)),
+      waited: false,
+    };
+    return this.refreshing;
+  }
+
+  /** The refresh on the timer. */
+  private async refresh(): Promise<void> {
+    if (!this.session) return;
+    const r = this.spend(this.session);
+    try {
+      await r.done;
     } catch (e) {
       if (e instanceof SignInError) {
+        if (r.waited) return; // renew() answers for it, and keeps the session
         // The relay answered and refused (GitHub said bad_refresh_token, or a 4xx): over.
         this.signOut();
         this.opts.onLost?.();
