@@ -46,7 +46,8 @@ export function roleSplit(rows: { role?: string }[]): { students: number; audito
   return { students: rows.length - auditors, auditors };
 }
 
-const emailKey = (e: string) => e.trim().toLowerCase();
+/** An email as the roster files are joined on it (`roster._key`). */
+export const emailKey = (e: string) => e.trim().toLowerCase();
 
 /** `.system/roster.csv` by email (casefolded): the first row of an email wins, as `roster.parse_system` reads it. */
 export function systemByEmail(text: string | null | undefined): Map<string, Record<string, string>> {

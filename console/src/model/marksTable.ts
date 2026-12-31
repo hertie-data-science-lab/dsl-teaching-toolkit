@@ -4,10 +4,8 @@
 import type { Table } from '../edit/csv';
 import { blank, isObj, type Path } from '../edit/yamlText';
 import { plural, str } from './format';
-import { cellValue, decimal, hasNews, noMark, studentMarks, unitDaysLate, type Sheet, type Told, type Unit } from './marks';
-import { isAuditor, type RosterRow } from './people';
-
-const fold = (s: string) => s.trim().toLowerCase();
+import { cellValue, decimal, hasNews, noMark, studentMarks, unitDaysLate, type Person, type Sheet, type Told, type Unit } from './marks';
+import { emailKey, isAuditor, sameHandle, type RosterRow } from './people';
 
 /** The first columns, as the engine's semester grades file names them (gradebook._REGISTRAR_FIELDS). */
 export const EMAIL_COLUMN = 'hertie_email';
@@ -30,13 +28,13 @@ const columnsOf = (slug: string, questions: string[]): string[] => [slug, ...['r
 
 /** One student's cells for one assignment: the unit they are in, their own final grade. */
 function cellsOf(a: MarkedAssignment, handle: string): Record<string, string> {
-  const u = handle ? a.sheet?.units.find((x) => x.people.some((pr) => fold(pr.handle) === fold(handle))) : undefined;
-  const pr = u?.people.find((x) => fold(x.handle) === fold(handle));
-  if (!u || !pr) return {};
+  const mine = (pr: Person) => handle !== '' && sameHandle(pr.handle, handle);
+  const u = a.sheet?.units.find((x) => x.people.some(mine));
+  if (!u) return {};
   const days = unitDaysLate(u.info, a.external, u.daysLate);
   const m = studentMarks({
     group: a.sheet!.group, team: u.key, score: u.score, questions: a.questions, max: null, rate: a.rate, daysLate: days, latePenalty: u.latePenalty,
-    adjustment: pr.adjustment, feedback: null, teamFeedback: null, questionFeedback: {},
+    adjustment: u.people.find(mine)!.adjustment, feedback: null, teamFeedback: null, questionFeedback: {},
   });
   return {
     [a.slug]: m.final,
@@ -54,7 +52,7 @@ function cellsOf(a: MarkedAssignment, handle: string): Record<string, string> {
  * student who has not joined a row with no handle, by email.
  */
 export function marksTable(students: RosterRow[], assignments: MarkedAssignment[]): Table {
-  const rows = students.filter((s) => !isAuditor(s)).map((s) => ({ s, key: fold(s.email) })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const rows = students.filter((s) => !isAuditor(s)).map((s) => ({ s, key: emailKey(s.email) })).sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   return {
     header: [...IDENTITY, ...assignments.flatMap((a) => columnsOf(a.slug, Object.keys(a.questions ?? {})))],
     rows: rows.map(({ s }) => ({ [EMAIL_COLUMN]: s.email, name: s.name, github_handle: s.handle, ...Object.assign({}, ...assignments.map((a) => cellsOf(a, s.handle))) })),
@@ -97,14 +95,15 @@ const same = (a: unknown, b: string) => (decimal(a) !== null ? decimal(a) === de
  */
 function unitByEmail(key: string, t: ImportTarget, handles = false): Unit | string {
   const onSheet = handles ? unitByHandle(key, t) : undefined;
-  const found = t.students.filter((s) => !isAuditor(s) && s.email && (fold(key.includes('@') ? s.email : s.email.split('@')[0]) === fold(key) || (handles && fold(s.handle) === fold(key))));
+  const emailIs = (email: string) => emailKey(key.includes('@') ? email : email.split('@')[0]) === emailKey(key);
+  const found = t.students.filter((s) => !isAuditor(s) && s.email && (emailIs(s.email) || (handles && sameHandle(s.handle, key))));
   if (!found.length) return onSheet ?? 'not an enrolled student';
   const unit = unitByHandle(found[0].handle, t);
-  if (new Set(found.map((s) => fold(s.email))).size > 1 || (onSheet && onSheet !== unit)) return 'more than one student';
+  if (new Set(found.map((s) => emailKey(s.email))).size > 1 || (onSheet && onSheet !== unit)) return 'more than one student';
   return unit ?? (found[0].handle ? 'not on this mark sheet' : 'has not joined yet');
 }
 
-const unitByHandle = (handle: string, t: ImportTarget): Unit | undefined => (handle ? t.units.find((u) => fold(u.key) === fold(handle)) : undefined);
+const unitByHandle = (handle: string, t: ImportTarget): Unit | undefined => (handle ? t.units.find((u) => sameHandle(u.key, handle)) : undefined);
 
 /** What importing `table` would do to the grid of an individual assignment. A blank cell never clears a mark. */
 export function planImport(table: Table, t: ImportTarget): ImportPlan {
