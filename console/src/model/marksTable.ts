@@ -93,13 +93,18 @@ export interface ImportPlan {
 
 const same = (a: unknown, b: string) => (decimal(a) !== null ? decimal(a) === decimal(b) : str(a).trim() === b);
 
-/** The unit an email names, or its part before the @ where one enrolled student has it; else why there is none. */
-function unitByEmail(key: string, t: ImportTarget): Unit | string {
-  const enrolled = t.students.filter((s) => !isAuditor(s) && s.email);
-  const found = enrolled.filter((s) => fold(key.includes('@') ? s.email : s.email.split('@')[0]) === fold(key));
-  if (!found.length) return 'not an enrolled student';
-  if (new Set(found.map((s) => fold(s.email))).size > 1) return 'more than one student';
-  return unitByHandle(found[0].handle, t) ?? (found[0].handle ? 'not on this mark sheet' : 'has not joined yet');
+/**
+ * The unit an email names, or its part before the @ where one enrolled student has it; else why
+ * there is none. With `handles` the key may be a GitHub handle too, and one that is a student's
+ * handle and another's email names neither.
+ */
+function unitByEmail(key: string, t: ImportTarget, handles = false): Unit | string {
+  const onSheet = handles ? unitByHandle(key, t) : undefined;
+  const found = t.students.filter((s) => !isAuditor(s) && s.email && (fold(key.includes('@') ? s.email : s.email.split('@')[0]) === fold(key) || (handles && fold(s.handle) === fold(key))));
+  if (!found.length) return onSheet ?? 'not an enrolled student';
+  const unit = unitByHandle(found[0].handle, t);
+  if (new Set(found.map((s) => fold(s.email))).size > 1 || (onSheet && onSheet !== unit)) return 'more than one student';
+  return unit ?? (found[0].handle ? 'not on this mark sheet' : 'has not joined yet');
 }
 
 const unitByHandle = (handle: string, t: ImportTarget): Unit | undefined => (handle ? t.units.find((u) => fold(u.key) === fold(handle)) : undefined);
@@ -108,8 +113,9 @@ const unitByHandle = (handle: string, t: ImportTarget): Unit | undefined => (han
 export function planImport(table: Table, t: ImportTarget): ImportPlan {
   const { header } = table;
   const named = (...names: string[]) => names.map((n) => header.find((h) => h.toLowerCase() === n)).find((h) => h !== undefined);
-  // With no column named for it, the first says who each row is.
-  const keyColumn = named(EMAIL_COLUMN, 'email', 'github_handle') ?? header[0] ?? '';
+  // With no column named for it, the first says who each row is, by email or handle.
+  const namedKey = named(EMAIL_COLUMN, 'email', 'github_handle');
+  const keyColumn = namedKey ?? header[0] ?? '';
   // Each mark to fill (null: the one score) and the file's column for it.
   const cols = (t.questions.length ? t.questions : [null])
     .map((q) => ({ q, column: (q === null ? [`${t.slug}:score`, 'score', t.slug] : [`${t.slug}:${q}`, q]).find((n) => header.includes(n)) }))
@@ -130,7 +136,7 @@ export function planImport(table: Table, t: ImportTarget): ImportPlan {
 
   const rows = table.rows.map((row, i) => {
     const key = row[keyColumn].trim();
-    const at = !key ? 'blank' : keyColumn.toLowerCase() === 'github_handle' ? unitByHandle(key, t) ?? 'not on this mark sheet' : unitByEmail(key, t);
+    const at = !key ? 'blank' : keyColumn.toLowerCase() === 'github_handle' ? unitByHandle(key, t) ?? 'not on this mark sheet' : unitByEmail(key, t, namedKey === undefined);
     return { row, key: key || `line ${table.lines?.[i] ?? i + 2}`, at };
   });
   for (const { row, key, at } of rows) {

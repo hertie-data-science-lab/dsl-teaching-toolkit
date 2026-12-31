@@ -92,7 +92,7 @@ export function ImportMarks({ plan, onFill, onClose }: { plan: ((t: Table) => Im
         <label for="marks-file">CSV file, separated by commas, one row per student</label>
         <input type="file" id="marks-file" accept=".csv,text/csv" onChange={(e) => void onFile((e.target as HTMLInputElement).files?.[0])} />
       </div>
-      <p class="footnote">Rows are matched by <code>{EMAIL_COLUMN}</code>, <code>email</code> or <code>github_handle</code>, else by the first column; the part of an email before the @ is enough. A blank cell leaves the mark as it is. Nothing is saved until you press Save marks.</p>
+      <p class="footnote">Rows are matched by <code>{EMAIL_COLUMN}</code>, <code>email</code> or <code>github_handle</code>, else by the first column, read as an email or a handle; the part of an email before the @ is enough. A blank cell leaves the mark as it is. Nothing is saved until you press Save marks.</p>
       {r?.error ? <CheckLine cls="bad">{r.error}</CheckLine> : null}
       {file && r ? (
         <>

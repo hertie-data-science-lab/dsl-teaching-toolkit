@@ -105,6 +105,20 @@ describe('a file of marks as edits to the grid', () => {
     expect(plan('student,Q1\nada,6\n', target(SOLO, ['Q1', 'Q2'], 'ada@y.org,Other Ada,enrolled\n'))).toMatchObject({ matched: 0, edits: [], unmatched: [{ key: 'ada', why: 'more than one student' }] });
   });
 
+  it('reads an unnamed first column as a handle too, and refuses one that is another student’s email', () => {
+    expect(plan('student,Q1\nada-l,6\n').edits).toEqual([[Q1('ada-l'), 6]]);
+    const refused = { matched: 0, edits: [], unmatched: [{ key: 'ada-l', why: 'more than one student' }] };
+    const sheet = `${SOLO}  cy-d:\n    score_individual:\n      Q1:\n      Q2:\n`;
+    const t = target(sheet, ['Q1', 'Q2']);
+    // cy-d's email is ada-l@…: on the sheet, then not joined yet.
+    const cy = { ...t.students[0], email: 'ada-l@y.org', name: 'Cy', handle: 'cy-d' };
+    expect(plan('student,Q1\nada-l,6\n', { ...t, students: [...t.students, cy] })).toMatchObject(refused);
+    expect(plan('student,Q1\nada-l,6\n', { ...t, students: [...t.students, { ...cy, handle: '' }] })).toMatchObject(refused);
+    // A named column keeps its one meaning.
+    expect(plan('github_handle,Q1\nada-l,6\n', { ...t, students: [...t.students, cy] }).edits).toEqual([[Q1('ada-l'), 6]]);
+    expect(plan('email,Q1\nada-l,6\n', { ...t, students: [...t.students, cy] }).edits).toEqual([[Q1('cy-d'), 6]]);
+  });
+
   it('names every row it cannot place, a student given twice included', () => {
     const p = plan('email,Q1\naud@x.org,1\nzoe@x.org,1\nwho@x.org,1\n,1\nada@x.org,1\nada,2\n');
     expect(p.unmatched).toEqual([

@@ -129,8 +129,8 @@ the sheets hold them now, returned or not. It has a row per enrolled student (`h
 **Import marks**, above an individual assignment's grid, fills the grid from a CSV (separated by
 commas). It saves nothing: check the grid, then **Save marks**.
 
-- Rows are matched by `hertie_email` or `email`, else `github_handle`, else the first column read as
-  an email. The part before the @ (a matriculation number, say) is enough when one enrolled
+- Rows are matched by `hertie_email` or `email`, else `github_handle`, else the first column, read as
+  an email or a handle. The part before the @ (a matriculation number, say) is enough when one enrolled
   student has it.
 - Columns are the declared question names (`Q1` or `<slug>:Q1`); without questions, `score`, or
   `<slug>` holding the score before any penalty. Declare questions first with **Set points per question**.
